@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireStaff } from '@/lib/auth'
+import { getZarubaManageState, giveTp, openRoom, revertLastRoom, scoreRound } from '@/lib/zaruba'
+
+export const dynamic = 'force-dynamic'
+
+type Body = {
+  action?: 'open' | 'round' | 'tp' | 'revert'
+  playerANickname?: string
+  playerBNickname?: string
+  side?: 'A' | 'B'
+  delta?: number
+  playerId?: string
+  reason?: string
+  points?: number
+}
+
+/**
+ * Room actions on a zaruba (staff only):
+ *  - open: type two player names -> room opens (cards auto-created)
+ *  - round: +1 / -1 on a side's room score (room closes at 4)
+ *  - tp: technical defeat with a preset or custom reason, +1/+2 rounds
+ *  - revert: undo the last completed room completely
+ */
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const staff = await requireStaff()
+  if (!staff) {
+    return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
+  }
+  const { id } = await params
+
+  let body: Body
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Неверный формат запроса' }, { status: 400 })
+  }
+
+  try {
+    if (body.action === 'open') {
+      if (!body.playerANickname?.trim() || !body.playerBNickname?.trim()) {
+        return NextResponse.json({ error: 'Введи имена обоих игроков' }, { status: 400 })
+      }
+      await openRoom(id, body.playerANickname, body.playerBNickname)
+    } else if (body.action === 'round') {
+      if (body.side !== 'A' && body.side !== 'B') {
+        return NextResponse.json({ error: 'Укажи сторону' }, { status: 400 })
+      }
+      await scoreRound(id, body.side, body.delta === -1 ? -1 : 1)
+    } else if (body.action === 'tp') {
+      if (!body.playerId) {
+        return NextResponse.json({ error: 'Выбери игрока' }, { status: 400 })
+      }
+      await giveTp(id, body.playerId, body.reason ?? '', body.points === 2 ? 2 : 1)
+    } else if (body.action === 'revert') {
+      await revertLastRoom(id)
+    } else {
+      return NextResponse.json({ error: 'Неизвестное действие' }, { status: 400 })
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Не удалось выполнить действие'
+    return NextResponse.json({ error: message }, { status: 400 })
+  }
+
+  return NextResponse.json({ zaruba: await getZarubaManageState(id) })
+}

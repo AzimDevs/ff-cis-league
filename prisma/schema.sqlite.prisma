@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Roles: ADMIN | PLAYER | STREAMER
+model User {
+  id        String    @id @default(cuid())
+  nickname  String    @unique
+  password  String
+  role      String    @default("PLAYER")
+  wins      Int       @default(0)
+  losses    Int       @default(0)
+  elo       Int       @default(800)
+  winStreak Int       @default(0)
+  // Device platform the player competes from: "android" | "ios" | "emulator" | null
+  platform  String?
+  // Custom avatar as a data URL (base64). null -> default "donut" placeholder.
+  avatarUrl       String?
+  hasAvatar       Boolean   @default(false)
+  avatarUpdatedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  guildId   String?
+  guild     Guild?    @relation(fields: [guildId], references: [id], onDelete: SetNull)
+  streamer  Streamer?
+  sessions  Session[]
+  matchesWon  Match[] @relation("MatchWinner")
+  matchesLost Match[] @relation("MatchLoser")
+  zarubaPlayers ZarubaPlayer[]
+  zarubaRoomsA  ZarubaRoom[]   @relation("ZarubaRoomA")
+  zarubaRoomsB  ZarubaRoom[]   @relation("ZarubaRoomB")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+}
+
+model Guild {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  members     User[]
+  zarubasA    Zaruba[]  @relation("ZarubaGuildA")
+  zarubasB    Zaruba[]  @relation("ZarubaGuildB")
+}
+
+// Гильдия-на-гильдию. Единственная дисциплина платформы: ЗАРУБА (цель 4/6/8/10/12/16).
+// Гильдии и игроки создаются автоматически по имени, которое пишет стример.
+// В комнате двое из разных гильдий играют 1 на 1 до 4 побед раундов;
+// победитель комнаты приносит своей гильдии +1 очко. Гильдия, первая набравшая
+// цель, выигрывает зарубу. Каждый игрок проводит одну комнату за этап;
+// когда все сыграли — начинается следующий этап (счёт этапов сбрасывается).
+model Zaruba {
+  id           String    @id @default(cuid())
+  status       String    @default("live") // live | finished
+  format       Int       // целевой счёт: 4 | 6 | 8 | 10 | 12 | 16
+  stage        Int       @default(1)
+  scoreA       Int       @default(0)
+  scoreB       Int       @default(0)
+  guildAId     String
+  guildA       Guild     @relation("ZarubaGuildA", fields: [guildAId], references: [id], onDelete: Cascade)
+  guildBId     String
+  guildB       Guild     @relation("ZarubaGuildB", fields: [guildBId], references: [id], onDelete: Cascade)
+  winnerGuildId String?
+  // Открытая комната (сейчас играет)
+  roomStage      Int      @default(1)
+  roomPlayerAId  String?
+  roomPlayerBId  String?
+  roomScoreA     Int      @default(0)
+  roomScoreB     Int      @default(0)
+  roomOpenedAt   DateTime?
+  // Оформление OBS-виджета
+  widgetAccent   String   @default("#FFDD00")
+  widgetBg       String   @default("#000000")
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  players        ZarubaPlayer[]
+  rooms          ZarubaRoom[]
+
+  @@index([status])
+}
+
+// Завершённая комната (1 на 1).
+model ZarubaRoom {
+  id         String   @id @default(cuid())
+  zarubaId   String
+  zaruba     Zaruba   @relation(fields: [zarubaId], references: [id], onDelete: Cascade)
+  stage      Int      @default(1)
+  playerAId  String
+  playerA    User     @relation("ZarubaRoomA", fields: [playerAId], references: [id], onDelete: Cascade)
+  playerBId  String
+  playerB    User     @relation("ZarubaRoomB", fields: [playerBId], references: [id], onDelete: Cascade)
+  scoreA     Int      @default(0)
+  scoreB     Int      @default(0)
+  winnerSide String   // "A" | "B"
+  tpPlayerId String?  // кто получил ТП (техническое поражение)
+  tpReason   String?
+  matchId    String?  // связанная запись Match (ЭЛО)
+  createdAt  DateTime @default(now())
+
+  @@index([zarubaId, createdAt])
+}
+
+// Участник зарубы: сторона и счёт комнат.
+model ZarubaPlayer {
+  id          String   @id @default(cuid())
+  zarubaId    String
+  zaruba      Zaruba   @relation(fields: [zarubaId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  side        String   // "A" | "B"
+  playedStage Int      @default(0)     // комнат сыграно в текущем этапе
+  roomsWon    Int      @default(0)
+  roomsLost   Int      @default(0)
+  tpCount     Int      @default(0)
+
+  @@unique([zarubaId, userId])
+  @@index([zarubaId])
+}
+
+model Streamer {
+  id              String    @id @default(cuid())
+  displayName     String
+  youtubeUrl      String
+  channelId       String?
+  channelTitle    String?
+  subscriberCount Int?
+  isLive          Boolean   @default(false)
+  liveTitle       String?
+  thumbnailUrl    String?
+  liveVideoId     String?
+  // Viewer contact: "whatsapp" (phone digits) | "telegram" (username) | null
+  contactType     String?
+  contactValue    String?
+  lastCheckedAt   DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  userId          String?   @unique
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+// Generic key-value settings (contacts, YouTube API key, etc.)
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+// Platform news feed (admin-posted): streaks, upsets, announcements
+model News {
+  id        String   @id @default(cuid())
+  tag       String   @default("NEWS") // NEWS | STREAK | UPSET | TOURNAMENT
+  title     String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Recorded 1v1 match ("заруб"): winner/loser + score + ELO delta applied
+model Match {
+  id                 String   @id @default(cuid())
+  winnerId           String
+  loserId            String
+  winnerScore        Int
+  loserScore         Int
+  eloDelta           Int
+  map                String?
+  mode               String?
+  winnerStreakBefore Int      @default(0)
+  loserStreakBefore  Int      @default(0)
+  createdAt          DateTime @default(now())
+  winner             User     @relation("MatchWinner", fields: [winnerId], references: [id], onDelete: Cascade)
+  loser              User     @relation("MatchLoser", fields: [loserId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}

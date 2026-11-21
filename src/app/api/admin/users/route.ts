@@ -1,0 +1,223 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+import { hashPassword, requireAdmin } from '@/lib/auth'
+import { getTopRankMap, toPublicUser } from '@/lib/serialize'
+import { validateNickname, validatePassword } from '@/lib/validation'
+import type { AdminUserRow } from '@/lib/types'
+
+export const dynamic = 'force-dynamic'
+
+const ROLES = ['ADMIN', 'PLAYER', 'STREAMER']
+
+export async function GET() {
+  if (!(await requireAdmin())) {
+    return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
+  }
+  const [users, rankMap] = await Promise.all([
+    db.user.findMany({
+      include: { guild: { select: { id: true, name: true } } },
+      orderBy: [{ elo: 'desc' }, { nickname: 'asc' }],
+    }),
+    getTopRankMap(),
+  ])
+  const rows: AdminUserRow[] = users.map((u) => ({
+    ...toPublicUser(u, rankMap),
+    createdAt: u.createdAt.toISOString(),
+    guildId: u.guildId,
+  }))
+  return NextResponse.json({ users: rows })
+}
+
+export async function POST(req: NextRequest) {
+  if (!(await requireAdmin())) {
+    return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
+  }
+  let body: {
+    nickname?: string
+    password?: string
+    role?: string
+    wins?: number
+    losses?: number
+    elo?: number
+    winStreak?: number
+    guildId?: string | null
+  }
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Неверный формат запроса' }, { status: 400 })
+  }
+
+  const nickname = (body.nickname ?? '').trim()
+  const nickError = validateNickname(nickname)
+  if (nickError) return NextResponse.json({ error: nickError }, { status: 400 })
+  const clash = await db.user.findUnique({ where: { nickname } })
+  if (clash) return NextResponse.json({ error: 'Никнейм уже занят' }, { status: 409 })
+
+  const password = body.password ?? ''
+  const passError = validatePassword(password)
+  if (passError) return NextResponse.json({ error: passError }, { status: 400 })
+
+  const role = body.role ?? 'PLAYER'
+  if (!ROLES.includes(role)) {
+    return NextResponse.json({ error: 'Некорректная роль' }, { status: 400 })
+  }
+
+  const stats: Record<string, unknown> = {}
+  if (body.wins !== undefined) {
+    if (!Number.isInteger(body.wins) || body.wins < 0 || body.wins > 1_000_000) {
+      return NextResponse.json({ error: 'Некорректное число побед' }, { status: 400 })
+    }
+    stats.wins = body.wins
+  }
+  if (body.losses !== undefined) {
+    if (!Number.isInteger(body.losses) || body.losses < 0 || body.losses > 1_000_000) {
+      return NextResponse.json({ error: 'Некорректное число поражений' }, { status: 400 })
+    }
+    stats.losses = body.losses
+  }
+  if (body.elo !== undefined) {
+    if (!Number.isInteger(body.elo) || body.elo < 0 || body.elo > 10_000) {
+      return NextResponse.json({ error: 'ЭЛО должно быть целым числом 0-10000' }, { status: 400 })
+    }
+    stats.elo = body.elo
+  }
+  if (body.winStreak !== undefined) {
+    if (!Number.isInteger(body.winStreak) || body.winStreak < 0 || body.winStreak > 10_000) {
+      return NextResponse.json({ error: 'Некорректный винстрик' }, { status: 400 })
+    }
+    stats.winStreak = body.winStreak
+  }
+  if (body.guildId) {
+    const guild = await db.guild.findUnique({ where: { id: body.guildId } })
+    if (!guild) return NextResponse.json({ error: 'Гильдия не найдена' }, { status: 400 })
+    stats.guildId = body.guildId
+  }
+
+  await db.user.create({
+    data: {
+      nickname,
+      password: hashPassword(password),
+      role,
+      ...stats,
+    },
+  })
+
+  const [users, rankMap] = await Promise.all([
+    db.user.findMany({
+      include: { guild: { select: { id: true, name: true } } },
+      orderBy: [{ elo: 'desc' }, { nickname: 'asc' }],
+    }),
+    getTopRankMap(),
+  ])
+  const rows: AdminUserRow[] = users.map((u) => ({
+    ...toPublicUser(u, rankMap),
+    createdAt: u.createdAt.toISOString(),
+    guildId: u.guildId,
+  }))
+  return NextResponse.json({ users: rows })
+}
+
+export async function PATCH(req: NextRequest) {
+  if (!(await requireAdmin())) {
+    return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
+  }
+  let body: {
+    id?: string
+    nickname?: string
+    password?: string
+    role?: string
+    wins?: number
+    losses?: number
+    elo?: number
+    winStreak?: number
+    guildId?: string | null
+  }
+  try {
+    body = await req.json()
+  } catch {
+    return NextResponse.json({ error: 'Неверный формат запроса' }, { status: 400 })
+  }
+  if (!body.id) return NextResponse.json({ error: 'Не указан пользователь' }, { status: 400 })
+
+  const target = await db.user.findUnique({ where: { id: body.id } })
+  if (!target) return NextResponse.json({ error: 'Пользователь не найден' }, { status: 404 })
+
+  const data: Record<string, unknown> = {}
+
+  if (body.nickname !== undefined && body.nickname !== target.nickname) {
+    const nickname = body.nickname.trim()
+    const nickError = validateNickname(nickname)
+    if (nickError) return NextResponse.json({ error: nickError }, { status: 400 })
+    const clash = await db.user.findUnique({ where: { nickname } })
+    if (clash) return NextResponse.json({ error: 'Никнейм уже занят' }, { status: 409 })
+    data.nickname = nickname
+  }
+  if (body.password) {
+    const passError = validatePassword(body.password)
+    if (passError) return NextResponse.json({ error: passError }, { status: 400 })
+    data.password = hashPassword(body.password)
+  }
+  if (body.role !== undefined) {
+    if (!ROLES.includes(body.role)) {
+      return NextResponse.json({ error: 'Некорректная роль' }, { status: 400 })
+    }
+    if (target.id === body.id && target.role === 'ADMIN' && body.role !== 'ADMIN') {
+      return NextResponse.json(
+        { error: 'Нельзя снять роль администратора с себя' },
+        { status: 400 },
+      )
+    }
+    data.role = body.role
+  }
+  if (body.wins !== undefined) {
+    if (!Number.isInteger(body.wins) || body.wins < 0 || body.wins > 1_000_000) {
+      return NextResponse.json({ error: 'Некорректное число побед' }, { status: 400 })
+    }
+    data.wins = body.wins
+  }
+  if (body.losses !== undefined) {
+    if (!Number.isInteger(body.losses) || body.losses < 0 || body.losses > 1_000_000) {
+      return NextResponse.json({ error: 'Некорректное число поражений' }, { status: 400 })
+    }
+    data.losses = body.losses
+  }
+  if (body.elo !== undefined) {
+    if (!Number.isInteger(body.elo) || body.elo < 0 || body.elo > 10_000) {
+      return NextResponse.json({ error: 'ЭЛО должно быть целым числом 0-10000' }, { status: 400 })
+    }
+    data.elo = body.elo
+  }
+  if (body.winStreak !== undefined) {
+    if (!Number.isInteger(body.winStreak) || body.winStreak < 0 || body.winStreak > 10_000) {
+      return NextResponse.json({ error: 'Некорректный винстрик' }, { status: 400 })
+    }
+    data.winStreak = body.winStreak
+  }
+  if (body.guildId !== undefined) {
+    if (body.guildId === null) {
+      data.guildId = null
+    } else {
+      const guild = await db.guild.findUnique({ where: { id: body.guildId } })
+      if (!guild) return NextResponse.json({ error: 'Гильдия не найдена' }, { status: 400 })
+      data.guildId = body.guildId
+    }
+  }
+
+  await db.user.update({ where: { id: target.id }, data })
+  return NextResponse.json({ ok: true })
+}
+
+export async function DELETE(req: NextRequest) {
+  const admin = await requireAdmin()
+  if (!admin) {
+    return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
+  }
+  const id = req.nextUrl.searchParams.get('id')
+  if (!id) return NextResponse.json({ error: 'Не указан пользователь' }, { status: 400 })
+  if (id === admin.id) {
+    return NextResponse.json({ error: 'Нельзя удалить свой аккаунт' }, { status: 400 })
+  }
+  await db.user.delete({ where: { id } })
+  return NextResponse.json({ ok: true })
+}

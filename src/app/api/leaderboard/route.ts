@@ -1,0 +1,28 @@
+import { NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+import { getLevel, winrate } from '@/lib/elo'
+import type { LeaderboardPlayer, Role } from '@/lib/types'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+  const top = await db.user.findMany({
+    orderBy: [{ elo: 'desc' }, { wins: 'desc' }, { winStreak: 'desc' }, { nickname: 'asc' }],
+    take: 100,
+    include: { guild: { select: { id: true, name: true } } },
+  })
+  const players: LeaderboardPlayer[] = top.map((u, i) => ({
+    id: u.id,
+    rank: i + 1,
+    nickname: u.nickname,
+    role: u.role as Role,
+    elo: u.elo,
+    wins: u.wins,
+    losses: u.losses,
+    winStreak: u.winStreak,
+    level: getLevel(u.elo),
+    winrate: winrate(u.wins, u.losses),
+    hasAvatar: u.hasAvatar,
+  }))
+  return NextResponse.json({ players })
+}

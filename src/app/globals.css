@@ -1,0 +1,230 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-chakra), var(--font-tektur), ui-sans-serif, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-win: var(--win);
+  --color-loss: var(--loss);
+  --color-border-strong: var(--border-strong);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/*
+ * FF CIS LEAGUE design system — flat broadcast-HUD esports dashboard.
+ * Monochrome by design (HLTV-style journalism aesthetic): pure black
+ * surfaces, hairline 1px borders, uppercase micro-labels, tabular
+ * numerals. The "accent" is white itself — active states, CTAs, focus
+ * rings and key numbers are pure white. All saturation lives in the
+ * DATA: locked badge palette (#FFDD00 / #FF8A3D / #FF4444 / lime / red),
+ * win/online lime #22DD55, loss/LIVE red #FF2E3E, admin gold #FFDD00.
+ * Flat: no shadows, no gradients, no glassmorphism. Black on white CTAs.
+ */
+:root {
+  --radius: 6px;
+  --brand: #FFFFFF;
+  --brand-strong: #E2E6EB;
+  --win: #22DD55;
+  --loss: #FF2E3E;
+  --background: #000000;
+  --foreground: #F0F2F5;
+  --card: #0B0C0E;
+  --card-foreground: #F0F2F5;
+  --popover: #101114;
+  --popover-foreground: #F0F2F5;
+  --primary: #FFFFFF;
+  --primary-foreground: #000000;
+  --secondary: #141519;
+  --secondary-foreground: #F0F2F5;
+  --muted: #141519;
+  --muted-foreground: #9BA0A8;
+  --accent: #141519;
+  --accent-foreground: #F0F2F5;
+  --destructive: #FF2E3E;
+  --border: #1D1F24;
+  --input: #1D1F24;
+  --ring: rgba(255, 255, 255, 0.4);
+  --chart-1: #FFFFFF;
+  --chart-2: #22DD55;
+  --chart-3: #FFDD00;
+  --chart-4: #FF2E3E;
+  --chart-5: #9BA0A8;
+  --sidebar: #07080A;
+  --sidebar-foreground: #F0F2F5;
+  --sidebar-primary: #FFFFFF;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #141519;
+  --sidebar-accent-foreground: #F0F2F5;
+  --sidebar-border: #1D1F24;
+  --sidebar-ring: rgba(255, 255, 255, 0.4);
+  --border-strong: #2E323A;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  /* Strict flat style: no soft shadows anywhere */
+  .shadow-xs,
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-xl,
+  .shadow-2xl {
+    box-shadow: none !important;
+  }
+}
+
+/* Custom slim dark scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #23262C;
+  border-radius: 6px;
+  border: 2px solid #000000;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2E323A;
+}
+
+/* System-panel section title: compact UPPERCASE label (esports display font) */
+.section-title {
+  font-family: var(--font-chakra), var(--font-tektur), ui-sans-serif, sans-serif;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-foreground);
+}
+
+/* Table column header: tiny dim label, accent stays on the stat numbers */
+.th-label {
+  font-family: var(--font-chakra), var(--font-tektur), ui-sans-serif, sans-serif;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6F737B;
+}
+
+/* Esports table row: hairline separator + brand left marker on hover */
+.row-hover {
+  position: relative;
+  transition: background-color 0.15s ease;
+}
+.row-hover::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 2px;
+  background: var(--brand);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.row-hover:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+.row-hover:hover::before {
+  opacity: 1;
+}
+
+/* Flat surface used by cards / panels */
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* LIVE status pulsing dot (#FF2E3E) */
+.pulse-live {
+  animation: pulse-live 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse-live {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 46, 62, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 46, 62, 0);
+  }
+}
+
+/* Online (green) pulsing dot */
+.pulse-online {
+  animation: pulse-online 2s ease-in-out infinite;
+}
+
+@keyframes pulse-online {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 221, 85, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(34, 221, 85, 0);
+  }
+}
+
+/* Display headings default tracking */
+.font-display {
+  letter-spacing: 0.02em;
+}

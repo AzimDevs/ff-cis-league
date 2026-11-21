@@ -1,0 +1,840 @@
+  1600→          onChange={(e) => setDescription(e.target.value)}
+  1601→          placeholder="Пара слов о гильдии"
+  1602→        />
+  1603→      </div>
+  1604→      <Button className="w-full bg-brand text-black hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
+  1605→        {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+  1606→        Сохранить
+  1607→      </Button>
+  1608→
+  1609→      <Separator className="bg-border" />
+  1610→
+  1611→      <div className="space-y-2">
+  1612→        <p className="section-title">Состав ({guild.members.length})</p>
+  1613→        <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-md border border-border bg-card">
+  1614→          {guild.members.length === 0 ? (
+  1615→            <p className="text-xs text-muted-foreground">В гильдии пока нет игроков.</p>
+  1616→          ) : (
+  1617→            guild.members.map((m) => (
+  1618→              <div
+  1619→                key={m.id}
+  1620→                className="flex items-center gap-2 px-2.5 py-1.5 transition-colors hover:bg-accent"
+  1621→              >
+  1622→                <PlayerAvatar
+  1623→                  nickname={m.nickname}
+  1624→                  size="sm"
+  1625→                  playerId={m.id}
+  1626→                  hasAvatar={m.hasAvatar}
+  1627→                />
+  1628→                <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.nickname}</span>
+  1629→                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">ЭЛО {m.elo}</span>
+  1630→                <Button
+  1631→                  variant="ghost"
+  1632→                  size="icon"
+  1633→                  className="h-8 w-8 shrink-0 text-loss hover:text-loss"
+  1634→                  aria-label={`Убрать ${m.nickname} из гильдии`}
+  1635→                  onClick={() => handleRemoveMember(m.id)}
+  1636→                  disabled={memberBusy}
+  1637→                >
+  1638→                  <UserMinus className="h-4 w-4" aria-hidden="true" />
+  1639→                </Button>
+  1640→              </div>
+  1641→            ))
+  1642→          )}
+  1643→        </div>
+  1644→        <div className="flex gap-2">
+  1645→          <Select value={addUserId} onValueChange={setAddUserId}>
+  1646→            <SelectTrigger className="flex-1" aria-label="Добавить игрока в гильдию">
+  1647→              <SelectValue />
+  1648→            </SelectTrigger>
+  1649→            <SelectContent>
+  1650→              <SelectItem value="none">Выбери игрока</SelectItem>
+  1651→              {availableUsers.map((u) => (
+  1652→                <SelectItem key={u.id} value={u.id}>
+  1653→                  {u.nickname}
+  1654→                </SelectItem>
+  1655→              ))}
+  1656→            </SelectContent>
+  1657→          </Select>
+  1658→          <Button className="bg-brand text-black hover:bg-brand-strong" onClick={handleAddMember} disabled={memberBusy || addUserId === "none"}>
+  1659→            <UserPlus className="h-4 w-4" aria-hidden="true" />
+  1660→            Добавить
+  1661→          </Button>
+  1662→        </div>
+  1663→      </div>
+  1664→    </div>
+  1665→  );
+  1666→}
+  1667→
+  1668→/* ============================== Матчи ============================== */
+  1669→
+  1670→function MatchesTab() {
+  1671→  const qc = useQueryClient();
+  1672→  const onErr = useToastError();
+  1673→  const { data, isLoading } = useAdminMatches(true);
+  1674→  const { data: usersData, isLoading: usersLoading } = useAdminUsers(true);
+  1675→  const [winnerId, setWinnerId] = useState("none");
+  1676→  const [loserId, setLoserId] = useState("none");
+  1677→  const [winnerScore, setWinnerScore] = useState("6");
+  1678→  const [loserScore, setLoserScore] = useState("4");
+  1679→  const [saving, setSaving] = useState(false);
+  1680→
+  1681→  const matches = useMemo(() => data?.matches ?? [], [data]);
+  1682→  const users = useMemo(() => usersData?.users ?? [], [usersData]);
+  1683→  const samePlayer = winnerId !== "none" && winnerId === loserId;
+  1684→
+  1685→  const handleRecord = async () => {
+  1686→    if (winnerId === "none" || loserId === "none") {
+  1687→      toast.error("Выбери победителя и проигравшего");
+  1688→      return;
+  1689→    }
+  1690→    if (winnerId === loserId) {
+  1691→      toast.error("Игрок не может играть сам с собой");
+  1692→      return;
+  1693→    }
+  1694→    const ws = toInt(winnerScore);
+  1695→    const ls = toInt(loserScore);
+  1696→    if (ws <= ls) {
+  1697→      toast.error("Счёт победителя должен быть больше счёта проигравшего");
+  1698→      return;
+  1699→    }
+  1700→    setSaving(true);
+  1701→    try {
+  1702→      await fetchJson("/api/admin/matches", {
+  1703→        method: "POST",
+  1704→        body: JSON.stringify({
+  1705→          winnerId,
+  1706→          loserId,
+  1707→          winnerScore: ws,
+  1708→          loserScore: ls,
+  1709→        }),
+  1710→      });
+  1711→      qc.invalidateQueries();
+  1712→      const wName = users.find((u) => u.id === winnerId)?.nickname ?? "";
+  1713→      toast.success(`Матч записан: ${wName} забирает ЭЛО`);
+  1714→      setWinnerId("none");
+  1715→      setLoserId("none");
+  1716→    } catch (e) {
+  1717→      onErr(e);
+  1718→    } finally {
+  1719→      setSaving(false);
+  1720→    }
+  1721→  };
+  1722→
+  1723→  const handleDelete = async (id: string) => {
+  1724→    try {
+  1725→      await fetchJson(`/api/admin/matches?id=${encodeURIComponent(id)}`, {
+  1726→        method: "DELETE",
+  1727→      });
+  1728→      qc.invalidateQueries();
+  1729→      toast.success("Матч удалён, статистика откатана");
+  1730→    } catch (e) {
+  1731→      onErr(e);
+  1732→    }
+  1733→  };
+  1734→
+  1735→  return (
+  1736→    <motion.div {...fadeUp} className="space-y-4">
+  1737→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  1738→        <div className="flex h-11 items-center gap-2 border-b border-border px-4">
+  1739→          <Swords className="h-4 w-4 text-white" aria-hidden="true" />
+  1740→          <h3 className="section-title">Записать матч</h3>
+  1741→        </div>
+  1742→        <div className="p-4">
+  1743→          <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+  1744→            ЭЛО пересчитается автоматически: победитель забирает очки и продлевает серию,
+  1745→            у проигравшего серия обнуляется.
+  1746→          </p>
+  1747→          <div className="grid gap-3 sm:grid-cols-2">
+  1748→            <div className="space-y-1.5">
+  1749→              <Label htmlFor="admin-match-winner">Победитель</Label>
+  1750→              <Select value={winnerId} onValueChange={setWinnerId}>
+  1751→                <SelectTrigger id="admin-match-winner" aria-label="Победитель матча">
+  1752→                  <SelectValue placeholder="Выбери игрока" />
+  1753→                </SelectTrigger>
+  1754→                <SelectContent className="max-h-60">
+  1755→                  {users.map((u) => (
+  1756→                    <SelectItem key={u.id} value={u.id}>
+  1757→                      {u.nickname}
+  1758→                    </SelectItem>
+  1759→                  ))}
+  1760→                </SelectContent>
+  1761→              </Select>
+  1762→            </div>
+  1763→            <div className="space-y-1.5">
+  1764→              <Label htmlFor="admin-match-loser">Проигравший</Label>
+  1765→              <Select value={loserId} onValueChange={setLoserId}>
+  1766→                <SelectTrigger
+  1767→                  id="admin-match-loser"
+  1768→                  aria-label="Проигравший матча"
+  1769→                  aria-invalid={samePlayer}
+  1770→                >
+  1771→                  <SelectValue placeholder="Выбери игрока" />
+  1772→                </SelectTrigger>
+  1773→                <SelectContent className="max-h-60">
+  1774→                  {users.map((u) => (
+  1775→                    <SelectItem key={u.id} value={u.id}>
+  1776→                      {u.nickname}
+  1777→                    </SelectItem>
+  1778→                  ))}
+  1779→                </SelectContent>
+  1780→              </Select>
+  1781→              {samePlayer && (
+  1782→                <p className="text-xs text-loss">Игрок не может играть сам с собой</p>
+  1783→              )}
+  1784→            </div>
+  1785→          </div>
+  1786→          <div className="mt-3 flex flex-wrap items-end gap-3">
+  1787→            <div className="w-24 space-y-1.5">
+  1788→              <Label htmlFor="admin-match-winner-score">Счёт В</Label>
+  1789→              <Input
+  1790→                id="admin-match-winner-score"
+  1791→                type="number"
+  1792→                min={0}
+  1793→                max={100}
+  1794→                value={winnerScore}
+  1795→                onChange={(e) => setWinnerScore(e.target.value)}
+  1796→              />
+  1797→            </div>
+  1798→            <div className="w-24 space-y-1.5">
+  1799→              <Label htmlFor="admin-match-loser-score">Счёт П</Label>
+  1800→              <Input
+  1801→                id="admin-match-loser-score"
+  1802→                type="number"
+  1803→                min={0}
+  1804→                max={100}
+  1805→                value={loserScore}
+  1806→                onChange={(e) => setLoserScore(e.target.value)}
+  1807→              />
+  1808→            </div>
+  1809→            <Button
+  1810→              className="bg-brand text-black hover:bg-brand-strong"
+  1811→              onClick={handleRecord}
+  1812→              disabled={saving || usersLoading}
+  1813→            >
+  1814→              {saving ? (
+  1815→                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  1816→              ) : (
+  1817→                <Plus className="h-4 w-4" aria-hidden="true" />
+  1818→              )}
+  1819→              Записать матч
+  1820→            </Button>
+  1821→          </div>
+  1822→        </div>
+  1823→      </div>
+  1824→
+  1825→      <div className="section-title mb-1">Последние матчи</div>
+  1826→      {isLoading ? (
+  1827→        <div className="space-y-2">
+  1828→          <RowSkeleton />
+  1829→          <RowSkeleton />
+  1830→          <RowSkeleton />
+  1831→        </div>
+  1832→      ) : matches.length === 0 ? (
+  1833→        <EmptyState
+  1834→          icon={Swords}
+  1835→          title="Матчей пока нет"
+  1836→          description="Запиши первый заруб через форму выше — статистика обновится автоматически."
+  1837→        />
+  1838→      ) : (
+  1839→        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+  1840→          {matches.map((m) => (
+  1841→            <MatchRow key={m.id} match={m} onDelete={() => handleDelete(m.id)} />
+  1842→          ))}
+  1843→        </div>
+  1844→      )}
+  1845→    </motion.div>
+  1846→  );
+  1847→}
+  1848→
+  1849→function MatchRow({ match, onDelete }: { match: MatchCard; onDelete: () => void }) {
+  1850→  return (
+  1851→    <div className="flex h-11 items-center gap-3 px-3 transition-colors hover:bg-accent">
+  1852→      <span className="hidden shrink-0 rounded border border-border bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground sm:inline-block">
+  1853→        {match.map ?? "Заруб"}
+  1854→        {match.mode ? ` · ${match.mode}` : ""}
+  1855→      </span>
+  1856→      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+  1857→        <PlayerAvatar nickname={match.winnerNickname} size="sm" />
+  1858→        <span className="truncate font-display text-sm font-bold uppercase text-brand">
+  1859→          {match.winnerNickname}
+  1860→        </span>
+  1861→        <span className="rounded bg-brand/10 px-1.5 py-0.5 font-display text-xs font-bold text-brand tabular-nums">
+  1862→          {match.winnerScore} : {match.loserScore}
+  1863→        </span>
+  1864→        <span className="truncate font-display text-sm font-bold uppercase text-muted-foreground">
+  1865→          {match.loserNickname}
+  1866→        </span>
+  1867→        <PlayerAvatar nickname={match.loserNickname} size="sm" />
+  1868→      </div>
+  1869→      <span className="shrink-0 font-display text-xs font-bold text-win tabular-nums">
+  1870→        +{match.eloDelta} ЭЛО
+  1871→      </span>
+  1872→      <TimeAgo iso={match.createdAt} className="hidden shrink-0 sm:inline-flex" />
+  1873→      <AlertDialog>
+  1874→        <AlertDialogTrigger asChild>
+  1875→          <Button
+  1876→            variant="ghost"
+  1877→            size="icon"
+  1878→            className="shrink-0 text-loss hover:text-loss"
+  1879→            aria-label={`Удалить матч ${match.winnerNickname} — ${match.loserNickname}`}
+  1880→          >
+  1881→            <Trash2 className="h-4 w-4" aria-hidden="true" />
+  1882→          </Button>
+  1883→        </AlertDialogTrigger>
+  1884→        <AlertDialogContent>
+  1885→          <AlertDialogHeader>
+  1886→            <AlertDialogTitle>
+  1887→              Удалить матч {match.winnerNickname} — {match.loserNickname}?
+  1888→            </AlertDialogTitle>
+  1889→            <AlertDialogDescription>
+  1890→              Статистика откатится: победитель потеряет {match.eloDelta} ЭЛО и победу,
+  1891→              проигравший вернёт ЭЛО. Серии пересчитаются по истории матчей.
+  1892→            </AlertDialogDescription>
+  1893→          </AlertDialogHeader>
+  1894→          <AlertDialogFooter>
+  1895→            <AlertDialogCancel>Отмена</AlertDialogCancel>
+  1896→            <AlertDialogAction
+  1897→              className="bg-loss text-white hover:bg-loss/90"
+  1898→              onClick={onDelete}
+  1899→            >
+  1900→              Удалить
+  1901→            </AlertDialogAction>
+  1902→          </AlertDialogFooter>
+  1903→        </AlertDialogContent>
+  1904→      </AlertDialog>
+  1905→    </div>
+  1906→  );
+  1907→}
+  1908→
+  1909→/* ============================== Новости ============================== */
+  1910→
+  1911→function NewsTab() {
+  1912→  const qc = useQueryClient();
+  1913→  const onErr = useToastError();
+  1914→  const { data, isLoading } = useAdminNews(true);
+  1915→  const [tag, setTag] = useState<NewsTag>("NEWS");
+  1916→  const [title, setTitle] = useState("");
+  1917→  const [body, setBody] = useState("");
+  1918→  const [creating, setCreating] = useState(false);
+  1919→  const [editing, setEditing] = useState<NewsCard | null>(null);
+  1920→
+  1921→  const news = useMemo(() => data?.news ?? [], [data]);
+  1922→
+  1923→  const handleCreate = async () => {
+  1924→    const t = title.trim();
+  1925→    const b = body.trim();
+  1926→    if (t.length < 3) {
+  1927→      toast.error("Заголовок: минимум 3 символа");
+  1928→      return;
+  1929→    }
+  1930→    if (b.length < 3) {
+  1931→      toast.error("Текст новости: минимум 3 символа");
+  1932→      return;
+  1933→    }
+  1934→    setCreating(true);
+  1935→    try {
+  1936→      await fetchJson("/api/admin/news", {
+  1937→        method: "POST",
+  1938→        body: JSON.stringify({ tag, title: t, body: b }),
+  1939→      });
+  1940→      qc.invalidateQueries();
+  1941→      toast.success("Новость опубликована");
+  1942→      setTitle("");
+  1943→      setBody("");
+  1944→      setTag("NEWS");
+  1945→    } catch (e) {
+  1946→      onErr(e);
+  1947→    } finally {
+  1948→      setCreating(false);
+  1949→    }
+  1950→  };
+  1951→
+  1952→  const handleDelete = async (id: string) => {
+  1953→    try {
+  1954→      await fetchJson(`/api/admin/news?id=${encodeURIComponent(id)}`, {
+  1955→        method: "DELETE",
+  1956→      });
+  1957→      qc.invalidateQueries();
+  1958→      toast.success("Новость удалена");
+  1959→    } catch (e) {
+  1960→      onErr(e);
+  1961→    }
+  1962→  };
+  1963→
+  1964→  return (
+  1965→    <motion.div {...fadeUp} className="space-y-4">
+  1966→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  1967→        <div className="flex h-11 items-center gap-2 border-b border-border px-4">
+  1968→          <Newspaper className="h-4 w-4 text-white" aria-hidden="true" />
+  1969→          <h3 className="section-title">Опубликовать новость</h3>
+  1970→        </div>
+  1971→        <div className="p-4">
+  1972→          <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+  1973→            Новость появится в ленте на главной: серии побед, сенсации, турниры и анонсы.
+  1974→          </p>
+  1975→          <div className="space-y-3">
+  1976→            <div className="space-y-1.5">
+  1977→              <Label htmlFor="admin-news-tag">Категория</Label>
+  1978→              <Select value={tag} onValueChange={(v) => setTag(v as NewsTag)}>
+  1979→                <SelectTrigger id="admin-news-tag" aria-label="Категория новости">
+  1980→                  <SelectValue />
+  1981→                </SelectTrigger>
+  1982→                <SelectContent>
+  1983→                  {NEWS_TAG_OPTIONS.map((o) => (
+  1984→                    <SelectItem key={o.value} value={o.value}>
+  1985→                      {o.label}
+  1986→                    </SelectItem>
+  1987→                  ))}
+  1988→                </SelectContent>
+  1989→              </Select>
+  1990→            </div>
+  1991→            <div className="space-y-1.5">
+  1992→              <Label htmlFor="admin-news-title">Заголовок</Label>
+  1993→              <Input
+  1994→                id="admin-news-title"
+  1995→                value={title}
+  1996→                onChange={(e) => setTitle(e.target.value)}
+  1997→                placeholder="Например: дракен — 26 побед подряд"
+  1998→                maxLength={80}
+  1999→              />
+  2000→            </div>
+  2001→            <div className="space-y-1.5">
+  2002→              <Label htmlFor="admin-news-body">Текст</Label>
+  2003→              <Textarea
+  2004→                id="admin-news-body"
+  2005→                value={body}
+  2006→                onChange={(e) => setBody(e.target.value)}
+  2007→                placeholder="Коротко о событии..."
+  2008→                rows={3}
+  2009→                maxLength={300}
+  2010→              />
+  2011→            </div>
+  2012→            <Button
+  2013→              className="bg-brand text-black hover:bg-brand-strong"
+  2014→              onClick={handleCreate}
+  2015→              disabled={creating}
+  2016→            >
+  2017→              {creating ? (
+  2018→                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  2019→              ) : (
+  2020→                <Plus className="h-4 w-4" aria-hidden="true" />
+  2021→              )}
+  2022→              Опубликовать
+  2023→            </Button>
+  2024→          </div>
+  2025→        </div>
+  2026→      </div>
+  2027→
+  2028→      {isLoading ? (
+  2029→        <div className="space-y-2">
+  2030→          <RowSkeleton />
+  2031→          <RowSkeleton />
+  2032→        </div>
+  2033→      ) : news.length === 0 ? (
+  2034→        <EmptyState
+  2035→          icon={Newspaper}
+  2036→          title="Новостей пока нет"
+  2037→          description="Опубликуй первую новость — она сразу появится на главной странице."
+  2038→        />
+  2039→      ) : (
+  2040→        <div className="space-y-2">
+  2041→          {news.map((n) => (
+  2042→            <NewsRow key={n.id} item={n} onEdit={() => setEditing(n)} onDelete={() => handleDelete(n.id)} />
+  2043→          ))}
+  2044→        </div>
+  2045→      )}
+  2046→
+  2047→      <EditNewsDialog item={editing} onClose={() => setEditing(null)} />
+  2048→    </motion.div>
+  2049→  );
+  2050→}
+  2051→
+  2052→function NewsRow({
+  2053→  item,
+  2054→  onEdit,
+  2055→  onDelete,
+  2056→}: {
+  2057→  item: NewsCard;
+  2058→  onEdit: () => void;
+  2059→  onDelete: () => void;
+  2060→}) {
+  2061→  return (
+  2062→    <div className="flex items-start gap-3 p-3 transition-colors hover:bg-accent">
+  2063→      <div className="min-w-0 flex-1">
+  2064→        <div className="flex flex-wrap items-center gap-2">
+  2065→          <NewsTagBadge tag={item.tag} />
+  2066→          <span className="min-w-0 truncate font-display text-sm font-bold uppercase tracking-wide">
+  2067→            {item.title}
+  2068→          </span>
+  2069→        </div>
+  2070→        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+  2071→          {item.body}
+  2072→        </p>
+  2073→        <TimeAgo iso={item.createdAt} className="mt-1.5" />
+  2074→      </div>
+  2075→      <Button
+  2076→        variant="outline"
+  2077→        size="icon"
+  2078→        aria-label={`Редактировать новость ${item.title}`}
+  2079→        onClick={onEdit}
+  2080→        className="shrink-0"
+  2081→      >
+  2082→        <Pencil className="h-4 w-4" aria-hidden="true" />
+  2083→      </Button>
+  2084→      <AlertDialog>
+  2085→        <AlertDialogTrigger asChild>
+  2086→          <Button
+  2087→            variant="ghost"
+  2088→            size="icon"
+  2089→            className="shrink-0 text-loss hover:text-loss"
+  2090→            aria-label={`Удалить новость ${item.title}`}
+  2091→          >
+  2092→            <Trash2 className="h-4 w-4" aria-hidden="true" />
+  2093→          </Button>
+  2094→        </AlertDialogTrigger>
+  2095→        <AlertDialogContent>
+  2096→          <AlertDialogHeader>
+  2097→            <AlertDialogTitle>Удалить новость «{item.title}»?</AlertDialogTitle>
+  2098→            <AlertDialogDescription>
+  2099→              Новость исчезнет из ленты на главной странице.
+  2100→            </AlertDialogDescription>
+  2101→          </AlertDialogHeader>
+  2102→          <AlertDialogFooter>
+  2103→            <AlertDialogCancel>Отмена</AlertDialogCancel>
+  2104→            <AlertDialogAction
+  2105→              className="bg-loss text-white hover:bg-loss/90"
+  2106→              onClick={onDelete}
+  2107→            >
+  2108→              Удалить
+  2109→            </AlertDialogAction>
+  2110→          </AlertDialogFooter>
+  2111→        </AlertDialogContent>
+  2112→      </AlertDialog>
+  2113→    </div>
+  2114→  );
+  2115→}
+  2116→
+  2117→function EditNewsDialog({ item, onClose }: { item: NewsCard | null; onClose: () => void }) {
+  2118→  const qc = useQueryClient();
+  2119→  const onErr = useToastError();
+  2120→  const [tag, setTag] = useState<NewsTag>("NEWS");
+  2121→  const [title, setTitle] = useState("");
+  2122→  const [body, setBody] = useState("");
+  2123→  const [saving, setSaving] = useState(false);
+  2124→
+  2125→  useEffect(() => {
+  2126→    if (item) {
+  2127→      setTag(item.tag);
+  2128→      setTitle(item.title);
+  2129→      setBody(item.body);
+  2130→    }
+  2131→  }, [item]);
+  2132→
+  2133→  const handleSave = async () => {
+  2134→    if (!item) return;
+  2135→    const t = title.trim();
+  2136→    const b = body.trim();
+  2137→    if (t.length < 3 || b.length < 3) {
+  2138→      toast.error("Заголовок и текст: минимум 3 символа");
+  2139→      return;
+  2140→    }
+  2141→    setSaving(true);
+  2142→    try {
+  2143→      await fetchJson("/api/admin/news", {
+  2144→        method: "PATCH",
+  2145→        body: JSON.stringify({ id: item.id, tag, title: t, body: b }),
+  2146→      });
+  2147→      qc.invalidateQueries();
+  2148→      toast.success("Новость обновлена");
+  2149→      onClose();
+  2150→    } catch (e) {
+  2151→      onErr(e);
+  2152→    } finally {
+  2153→      setSaving(false);
+  2154→    }
+  2155→  };
+  2156→
+  2157→  return (
+  2158→    <Dialog open={!!item} onOpenChange={(o) => { if (!o) onClose(); }}>
+  2159→      <DialogContent className="sm:max-w-md">
+  2160→        <DialogHeader>
+  2161→          <DialogTitle className="font-display uppercase">Редактирование новости</DialogTitle>
+  2162→          <DialogDescription>Обнови категорию, заголовок или текст.</DialogDescription>
+  2163→        </DialogHeader>
+  2164→        <div className="space-y-3">
+  2165→          <div className="space-y-1.5">
+  2166→            <Label htmlFor="admin-news-edit-tag">Категория</Label>
+  2167→            <Select value={tag} onValueChange={(v) => setTag(v as NewsTag)}>
+  2168→              <SelectTrigger id="admin-news-edit-tag" aria-label="Категория новости">
+  2169→                <SelectValue />
+  2170→              </SelectTrigger>
+  2171→              <SelectContent>
+  2172→                {NEWS_TAG_OPTIONS.map((o) => (
+  2173→                  <SelectItem key={o.value} value={o.value}>
+  2174→                    {o.label}
+  2175→                  </SelectItem>
+  2176→                ))}
+  2177→              </SelectContent>
+  2178→            </Select>
+  2179→          </div>
+  2180→          <div className="space-y-1.5">
+  2181→            <Label htmlFor="admin-news-edit-title">Заголовок</Label>
+  2182→            <Input
+  2183→              id="admin-news-edit-title"
+  2184→              value={title}
+  2185→              onChange={(e) => setTitle(e.target.value)}
+  2186→              maxLength={80}
+  2187→            />
+  2188→          </div>
+  2189→          <div className="space-y-1.5">
+  2190→            <Label htmlFor="admin-news-edit-body">Текст</Label>
+  2191→            <Textarea
+  2192→              id="admin-news-edit-body"
+  2193→              value={body}
+  2194→              onChange={(e) => setBody(e.target.value)}
+  2195→              rows={3}
+  2196→              maxLength={300}
+  2197→            />
+  2198→          </div>
+  2199→          <Button className="bg-brand text-black hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
+  2200→            {saving ? (
+  2201→              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  2202→            ) : (
+  2203→              <Save className="h-4 w-4" aria-hidden="true" />
+  2204→            )}
+  2205→            Сохранить
+  2206→          </Button>
+  2207→        </div>
+  2208→      </DialogContent>
+  2209→    </Dialog>
+  2210→  );
+  2211→}
+  2212→
+  2213→/* ============================== Настройки ============================== */
+  2214→
+  2215→function SettingsTab() {
+  2216→  const qc = useQueryClient();
+  2217→  const onErr = useToastError();
+  2218→  const { data } = useAdminSettings(true);
+  2219→  const changePassword = useChangePassword();
+  2220→
+  2221→  const [contacts, setContacts] = useState<DeveloperContacts>({
+  2222→    telegram: "",
+  2223→    discord: "",
+  2224→    email: "",
+  2225→    vk: "",
+  2226→    note: "",
+  2227→  });
+  2228→  const [apiKey, setApiKey] = useState("");
+  2229→  const [savingContacts, setSavingContacts] = useState(false);
+  2230→  const [savingKey, setSavingKey] = useState(false);
+  2231→  const [currentPass, setCurrentPass] = useState("");
+  2232→  const [nextPass, setNextPass] = useState("");
+  2233→  const [savingPass, setSavingPass] = useState(false);
+  2234→
+  2235→  useEffect(() => {
+  2236→    if (data) {
+  2237→      setContacts(data.contacts);
+  2238→      setApiKey(data.youtubeApiKey);
+  2239→    }
+  2240→  }, [data]);
+  2241→
+  2242→  const invalidateSettings = () => {
+  2243→    qc.invalidateQueries({ queryKey: ["contacts"] });
+  2244→    qc.invalidateQueries({ queryKey: ["admin", "settings"] });
+  2245→  };
+  2246→
+  2247→  const handleSaveContacts = async () => {
+  2248→    setSavingContacts(true);
+  2249→    try {
+  2250→      await fetchJson("/api/admin/settings", {
+  2251→        method: "PUT",
+  2252→        body: JSON.stringify({ contacts }),
+  2253→      });
+  2254→      invalidateSettings();
+  2255→      toast.success("Контакты обновлены");
+  2256→    } catch (e) {
+  2257→      onErr(e);
+  2258→    } finally {
+  2259→      setSavingContacts(false);
+  2260→    }
+  2261→  };
+  2262→
+  2263→  const handleSaveKey = async (key: string) => {
+  2264→    setSavingKey(true);
+  2265→    try {
+  2266→      await fetchJson("/api/admin/settings", {
+  2267→        method: "PUT",
+  2268→        body: JSON.stringify({ youtubeApiKey: key }),
+  2269→      });
+  2270→      invalidateSettings();
+  2271→      toast.success(key ? "Ключ сохранён" : "Ключ удалён");
+  2272→    } catch (e) {
+  2273→      onErr(e);
+  2274→    } finally {
+  2275→      setSavingKey(false);
+  2276→    }
+  2277→  };
+  2278→
+  2279→  const handleChangePassword = async () => {
+  2280→    const err = validatePassword(nextPass);
+  2281→    if (err) {
+  2282→      toast.error(err);
+  2283→      return;
+  2284→    }
+  2285→    setSavingPass(true);
+  2286→    try {
+  2287→      await changePassword.mutateAsync({ current: currentPass, next: nextPass });
+  2288→      toast.success("Пароль изменён");
+  2289→      setCurrentPass("");
+  2290→      setNextPass("");
+  2291→    } catch (e) {
+  2292→      onErr(e);
+  2293→    } finally {
+  2294→      setSavingPass(false);
+  2295→    }
+  2296→  };
+  2297→
+  2298→  return (
+  2299→    <motion.div {...fadeUp} className="space-y-4">
+  2300→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  2301→        <div className="flex h-11 items-center border-b border-border px-4">
+  2302→          <h3 className="section-title">Контакты разработчика</h3>
+  2303→        </div>
+  2304→        <div className="space-y-4 p-4">
+  2305→          <p className="text-xs text-muted-foreground">
+  2306→            Отображаются на вкладке «Контакты».
+  2307→          </p>
+  2308→          <div className="grid gap-3 sm:grid-cols-2">
+  2309→            {CONTACT_LABELS.map(({ key, label, placeholder }) => (
+  2310→              <div key={key} className="space-y-1.5">
+  2311→                <Label htmlFor={`admin-contact-${key}`}>{label}</Label>
+  2312→                <Input
+  2313→                  id={`admin-contact-${key}`}
+  2314→                  value={contacts[key]}
+  2315→                  onChange={(e) => setContacts((c) => ({ ...c, [key]: e.target.value }))}
+  2316→                  placeholder={placeholder}
+  2317→                />
+  2318→              </div>
+  2319→            ))}
+  2320→          </div>
+  2321→          <div className="space-y-1.5">
+  2322→            <Label htmlFor="admin-contact-note">Заметка</Label>
+  2323→            <Textarea
+  2324→              id="admin-contact-note"
+  2325→              rows={3}
+  2326→              value={contacts.note}
+  2327→              onChange={(e) => setContacts((c) => ({ ...c, note: e.target.value }))}
+  2328→            />
+  2329→          </div>
+  2330→          <Button
+  2331→            className="bg-brand text-black hover:bg-brand-strong"
+  2332→            onClick={handleSaveContacts}
+  2333→            disabled={savingContacts}
+  2334→          >
+  2335→            {savingContacts ? (
+  2336→              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  2337→            ) : (
+  2338→              <Save className="h-4 w-4" aria-hidden="true" />
+  2339→            )}
+  2340→            Сохранить контакты
+  2341→          </Button>
+  2342→        </div>
+  2343→      </div>
+  2344→
+  2345→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  2346→        <div className="flex h-11 items-center border-b border-border px-4">
+  2347→          <h3 className="section-title">YouTube Data API v3</h3>
+  2348→        </div>
+  2349→        <div className="space-y-4 p-4">
+  2350→          <div className="flex flex-col gap-2 sm:flex-row">
+  2351→            <Input
+  2352→              value={apiKey}
+  2353→              onChange={(e) => setApiKey(e.target.value)}
+  2354→              placeholder="AIza..."
+  2355→              aria-label="YouTube API ключ"
+  2356→              className="sm:flex-1"
+  2357→            />
+  2358→            <div className="flex gap-2">
+  2359→              <Button
+  2360→                className="bg-brand text-black hover:bg-brand-strong"
+  2361→                onClick={() => handleSaveKey(apiKey.trim())}
+  2362→                disabled={savingKey}
+  2363→              >
+  2364→                {savingKey ? (
+  2365→                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  2366→                ) : (
+  2367→                  <Save className="h-4 w-4" aria-hidden="true" />
+  2368→                )}
+  2369→                Сохранить ключ
+  2370→              </Button>
+  2371→              {apiKey.trim() !== "" && (
+  2372→                <Button
+  2373→                  variant="ghost"
+  2374→                  onClick={() => {
+  2375→                    setApiKey("");
+  2376→                    void handleSaveKey("");
+  2377→                  }}
+  2378→                  disabled={savingKey}
+  2379→                >
+  2380→                  Удалить ключ
+  2381→                </Button>
+  2382→              )}
+  2383→            </div>
+  2384→          </div>
+  2385→          <p className="text-xs leading-relaxed text-muted-foreground">
+  2386→            Ключ повышает точность данных о подписчиках и эфирах. Без ключа платформа использует
+  2387→            открытые данные со страницы канала YouTube. Получить ключ: console.cloud.google.com →
+  2388→            APIs → YouTube Data API v3 → Credentials.
+  2389→          </p>
+  2390→          <a
+  2391→            href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+  2392→            target="_blank"
+  2393→            rel="noreferrer"
+  2394→            className="inline-block text-xs text-brand hover:underline"
+  2395→          >
+  2396→            Открыть Google Cloud Console
+  2397→          </a>
+  2398→        </div>
+  2399→      </div>
+  2400→
+  2401→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  2402→        <div className="flex h-11 items-center border-b border-border px-4">
+  2403→          <h3 className="section-title">Смена пароля администратора</h3>
+  2404→        </div>
+  2405→        <div className="space-y-4 p-4">
+  2406→          <div className="grid gap-3 sm:grid-cols-2">
+  2407→            <div className="space-y-1.5">
+  2408→              <Label htmlFor="admin-pass-current">Текущий пароль</Label>
+  2409→              <Input
+  2410→                id="admin-pass-current"
+  2411→                type="password"
+  2412→                value={currentPass}
+  2413→                onChange={(e) => setCurrentPass(e.target.value)}
+  2414→              />
+  2415→            </div>
+  2416→            <div className="space-y-1.5">
+  2417→              <Label htmlFor="admin-pass-next">Новый пароль (мин. 6)</Label>
+  2418→              <Input
+  2419→                id="admin-pass-next"
+  2420→                type="password"
+  2421→                value={nextPass}
+  2422→                onChange={(e) => setNextPass(e.target.value)}
+  2423→              />
+  2424→            </div>
+  2425→          </div>
+  2426→          <Button
+  2427→            className="bg-brand text-black hover:bg-brand-strong"
+  2428→            onClick={handleChangePassword}
+  2429→            disabled={savingPass}
+  2430→          >
+  2431→            {savingPass && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+  2432→            Сменить пароль
+  2433→          </Button>
+  2434→        </div>
+  2435→      </div>
+  2436→    </motion.div>
+  2437→  );
+  2438→}
+  2439→

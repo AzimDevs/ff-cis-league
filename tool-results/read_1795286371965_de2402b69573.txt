@@ -1,0 +1,2002 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useState } from "react";
+     4→import { useQueryClient } from "@tanstack/react-query";
+     5→import { motion } from "framer-motion";
+     6→import {
+     7→  Loader2,
+     8→  Newspaper,
+     9→  Pencil,
+    10→  Plus,
+    11→  RefreshCw,
+    12→  Save,
+    13→  Search,
+    14→  Settings,
+    15→  Shield,
+    16→  ShieldAlert,
+    17→  Swords,
+    18→  Trash2,
+    19→  UserMinus,
+    20→  UserPlus,
+    21→  Users,
+    22→  Youtube,
+    23→} from "lucide-react";
+    24→import { toast } from "sonner";
+    25→import {
+    26→  AlertDialog,
+    27→  AlertDialogAction,
+    28→  AlertDialogCancel,
+    29→  AlertDialogContent,
+    30→  AlertDialogDescription,
+    31→  AlertDialogFooter,
+    32→  AlertDialogHeader,
+    33→  AlertDialogTitle,
+    34→  AlertDialogTrigger,
+    35→} from "@/components/ui/alert-dialog";
+    36→import { Button } from "@/components/ui/button";
+    37→import {
+    38→  Dialog,
+    39→  DialogContent,
+    40→  DialogDescription,
+    41→  DialogHeader,
+    42→  DialogTitle,
+    43→} from "@/components/ui/dialog";
+    44→import { Input } from "@/components/ui/input";
+    45→import { Label } from "@/components/ui/label";
+    46→import {
+    47→  Select,
+    48→  SelectContent,
+    49→  SelectItem,
+    50→  SelectTrigger,
+    51→  SelectValue,
+    52→} from "@/components/ui/select";
+    53→import { Separator } from "@/components/ui/separator";
+    54→import { Skeleton } from "@/components/ui/skeleton";
+    55→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    56→import { Textarea } from "@/components/ui/textarea";
+    57→import { formatSubscribers } from "@/components/shared/AnimatedNumber";
+    58→import { EmptyState } from "@/components/shared/EmptyState";
+    59→import { LevelChip } from "@/components/shared/LevelChip";
+    60→import { NEWS_TAG_OPTIONS, NewsTagBadge, TimeAgo } from "@/components/shared/NewsTagBadge";
+    61→import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
+    62→import { StreamerAvatar } from "@/components/shared/StreamerAvatar";
+    63→import { RoleBadge } from "@/components/shared/RoleBadge";
+    64→import { RowSkeleton } from "@/components/shared/Skeletons";
+    65→import {
+    66→  useAdminMatches,
+    67→  useAdminNews,
+    68→  useAdminSettings,
+    69→  useAdminStreamers,
+    70→  useAdminUsers,
+    71→  useChangePassword,
+    72→  useGuilds,
+    73→  useMe,
+    74→  useToastError,
+    75→} from "@/hooks/use-data";
+    76→import { fetchJson } from "@/lib/api-client";
+    77→import { CONTACT_LABELS } from "@/lib/defaults";
+    78→import type {
+    79→  AdminStreamerRow,
+    80→  AdminUserRow,
+    81→  DeveloperContacts,
+    82→  GuildCard,
+    83→  MatchCard,
+    84→  NewsCard,
+    85→  NewsTag,
+    86→  PublicUser,
+    87→  Role,
+    88→} from "@/lib/types";
+    89→import { validateNickname, validatePassword, validateYoutubeUrl } from "@/lib/validation";
+    90→import { useUiStore } from "@/store/ui-store";
+    91→
+    92→const TAB_CONTENT_CLASS = "mt-4 min-h-0 flex-1 overflow-y-auto pr-1";
+    93→
+    94→const fadeUp = {
+    95→  initial: { opacity: 0, y: 8 },
+    96→  animate: { opacity: 1, y: 0 },
+    97→  transition: { duration: 0.25, ease: "easeOut" as const },
+    98→};
+    99→
+   100→function toInt(value: string): number {
+   101→  const parsed = Number.parseInt(value, 10);
+   102→  return Number.isNaN(parsed) ? 0 : parsed;
+   103→}
+   104→
+   105→/* ============================== Shell ============================== */
+   106→
+   107→export function AdminPanel() {
+   108→  const open = useUiStore((s) => s.adminOpen);
+   109→  const closeAdmin = useUiStore((s) => s.closeAdmin);
+   110→  const { data: me, isLoading } = useMe();
+   111→
+   112→  return (
+   113→    <Dialog
+   114→      open={open}
+   115→      onOpenChange={(o) => {
+   116→        if (!o) closeAdmin();
+   117→      }}
+   118→    >
+   119→      <DialogContent className="flex max-h-[92vh] w-[95vw] max-w-[calc(100%-2rem)] sm:max-w-5xl flex-col overflow-hidden">
+   120→        <DialogHeader>
+   121→          <DialogTitle className="font-display text-xl uppercase">
+   122→            Панель администратора
+   123→          </DialogTitle>
+   124→          <DialogDescription>
+   125→            Управление матчами, новостями, игроками, стримерами, гильдиями и настройками платформы
+   126→          </DialogDescription>
+   127→        </DialogHeader>
+   128→
+   129→        {isLoading ? (
+   130→          <div className="space-y-3 py-2">
+   131→            <Skeleton className="h-10 w-full rounded-md" />
+   132→            <RowSkeleton />
+   133→            <RowSkeleton />
+   134→            <RowSkeleton />
+   135→          </div>
+   136→        ) : !me || me.role !== "ADMIN" ? (
+   137→          <div className="rounded-md border border-loss/40 bg-loss/10 p-4 text-sm">
+   138→            <div className="flex items-center gap-2 font-semibold text-loss">
+   139→              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+   140→              Доступ только для администратора.
+   141→            </div>
+   142→            <p className="mt-1 text-muted-foreground">
+   143→              Панель управления доступна лишь пользователям с ролью «Администратор».
+   144→            </p>
+   145→            <Button variant="outline" size="sm" className="mt-3" onClick={closeAdmin}>
+   146→              Закрыть
+   147→            </Button>
+   148→          </div>
+   149→        ) : (
+   150→          <Tabs defaultValue="matches" className="flex min-h-0 flex-1 flex-col">
+   151→            <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6">
+   152→              <TabsTrigger value="matches">
+   153→                <Swords className="h-4 w-4" aria-hidden="true" />
+   154→                Матчи
+   155→              </TabsTrigger>
+   156→              <TabsTrigger value="news">
+   157→                <Newspaper className="h-4 w-4" aria-hidden="true" />
+   158→                Новости
+   159→              </TabsTrigger>
+   160→              <TabsTrigger value="users">
+   161→                <Users className="h-4 w-4" aria-hidden="true" />
+   162→                Игроки
+   163→              </TabsTrigger>
+   164→              <TabsTrigger value="streamers">
+   165→                <Youtube className="h-4 w-4" aria-hidden="true" />
+   166→                Стримеры
+   167→              </TabsTrigger>
+   168→              <TabsTrigger value="guilds">
+   169→                <Shield className="h-4 w-4" aria-hidden="true" />
+   170→                Гильдии
+   171→              </TabsTrigger>
+   172→              <TabsTrigger value="settings">
+   173→                <Settings className="h-4 w-4" aria-hidden="true" />
+   174→                Настройки
+   175→              </TabsTrigger>
+   176→            </TabsList>
+   177→
+   178→            <TabsContent value="matches" className={TAB_CONTENT_CLASS}>
+   179→              <MatchesTab />
+   180→            </TabsContent>
+   181→            <TabsContent value="news" className={TAB_CONTENT_CLASS}>
+   182→              <NewsTab />
+   183→            </TabsContent>
+   184→            <TabsContent value="users" className={TAB_CONTENT_CLASS}>
+   185→              <UsersTab me={me} />
+   186→            </TabsContent>
+   187→            <TabsContent value="streamers" className={TAB_CONTENT_CLASS}>
+   188→              <StreamersTab />
+   189→            </TabsContent>
+   190→            <TabsContent value="guilds" className={TAB_CONTENT_CLASS}>
+   191→              <GuildsTab />
+   192→            </TabsContent>
+   193→            <TabsContent value="settings" className={TAB_CONTENT_CLASS}>
+   194→              <SettingsTab />
+   195→            </TabsContent>
+   196→          </Tabs>
+   197→        )}
+   198→      </DialogContent>
+   199→    </Dialog>
+   200→  );
+   201→}
+   202→
+   203→/* ============================== Игроки ============================== */
+   204→
+   205→function UsersTab({ me }: { me: PublicUser }) {
+   206→  const { data, isLoading } = useAdminUsers(true);
+   207→  const { data: guildsData } = useGuilds();
+   208→  const [search, setSearch] = useState("");
+   209→  const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
+   210→  const [createOpen, setCreateOpen] = useState(false);
+   211→
+   212→  const users = useMemo(() => {
+   213→    const list = data?.users ?? [];
+   214→    const q = search.trim().toLowerCase();
+   215→    return q ? list.filter((u) => u.nickname.toLowerCase().includes(q)) : list;
+   216→  }, [data, search]);
+   217→
+   218→  return (
+   219→    <motion.div {...fadeUp} className="space-y-4">
+   220→      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+   221→        <div className="relative flex-1">
+   222→          <Search
+   223→            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+   224→            aria-hidden="true"
+   225→          />
+   226→          <Input
+   227→            value={search}
+   228→            onChange={(e) => setSearch(e.target.value)}
+   229→            placeholder="Поиск по нику..."
+   230→            aria-label="Поиск игроков по нику"
+   231→            className="pl-9"
+   232→          />
+   233→        </div>
+   234→        <Button onClick={() => setCreateOpen(true)} className="shrink-0 bg-brand text-white hover:bg-brand-strong">
+   235→          <UserPlus className="h-4 w-4" aria-hidden="true" />
+   236→          Создать аккаунт
+   237→        </Button>
+   238→      </div>
+   239→
+   240→      {isLoading ? (
+   241→        <div className="space-y-2">
+   242→          <RowSkeleton />
+   243→          <RowSkeleton />
+   244→          <RowSkeleton />
+   245→        </div>
+   246→      ) : users.length === 0 ? (
+   247→        <EmptyState
+   248→          icon={Users}
+   249→          title="Игроки не найдены"
+   250→          description="Попробуй изменить поисковый запрос и обновить список."
+   251→        />
+   252→      ) : (
+   253→        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+   254→          {users.map((u) => (
+   255→            <UserRow key={u.id} user={u} me={me} onEdit={() => setEditingUser(u)} />
+   256→          ))}
+   257→        </div>
+   258→      )}
+   259→
+   260→      <EditUserDialog
+   261→        user={editingUser}
+   262→        isSelf={editingUser?.id === me.id}
+   263→        guilds={guildsData?.guilds ?? []}
+   264→        onClose={() => setEditingUser(null)}
+   265→      />
+   266→      <CreateUserDialog
+   267→        open={createOpen}
+   268→        guilds={guildsData?.guilds ?? []}
+   269→        onClose={() => setCreateOpen(false)}
+   270→      />
+   271→    </motion.div>
+   272→  );
+   273→}
+   274→
+   275→function CreateUserDialog({
+   276→  open,
+   277→  guilds,
+   278→  onClose,
+   279→}: {
+   280→  open: boolean;
+   281→  guilds: GuildCard[];
+   282→  onClose: () => void;
+   283→}) {
+   284→  const qc = useQueryClient();
+   285→  const onErr = useToastError();
+   286→  const [nickname, setNickname] = useState("");
+   287→  const [password, setPassword] = useState("");
+   288→  const [role, setRole] = useState<Role>("PLAYER");
+   289→  const [wins, setWins] = useState("0");
+   290→  const [losses, setLosses] = useState("0");
+   291→  const [elo, setElo] = useState("800");
+   292→  const [streak, setStreak] = useState("0");
+   293→  const [guildId, setGuildId] = useState("none");
+   294→  const [nickError, setNickError] = useState<string | null>(null);
+   295→  const [creating, setCreating] = useState(false);
+   296→
+   297→  useEffect(() => {
+   298→    if (open) {
+   299→      setNickname("");
+   300→      setPassword("");
+   301→      setRole("PLAYER");
+   302→      setWins("0");
+   303→      setLosses("0");
+   304→      setElo("800");
+   305→      setStreak("0");
+   306→      setGuildId("none");
+   307→      setNickError(null);
+   308→    }
+   309→  }, [open]);
+   310→
+   311→  const handleCreate = async () => {
+   312→    const nick = nickname.trim();
+   313→    const nickErr = validateNickname(nick);
+   314→    if (nickErr) {
+   315→      setNickError(nickErr);
+   316→      return;
+   317→    }
+   318→    const passErr = validatePassword(password);
+   319→    if (passErr) {
+   320→      toast.error(passErr);
+   321→      return;
+   322→    }
+   323→    setCreating(true);
+   324→    try {
+   325→      await fetchJson("/api/admin/users", {
+   326→        method: "POST",
+   327→        body: JSON.stringify({
+   328→          nickname: nick,
+   329→          password,
+   330→          role,
+   331→          wins: toInt(wins),
+   332→          losses: toInt(losses),
+   333→          elo: toInt(elo),
+   334→          winStreak: toInt(streak),
+   335→          guildId: guildId === "none" ? null : guildId,
+   336→        }),
+   337→      });
+   338→      qc.invalidateQueries();
+   339→      toast.success(`Аккаунт ${nick} создан`);
+   340→      onClose();
+   341→    } catch (e) {
+   342→      onErr(e);
+   343→    } finally {
+   344→      setCreating(false);
+   345→    }
+   346→  };
+   347→
+   348→  return (
+   349→    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+   350→      <DialogContent className="sm:max-w-md">
+   351→        <DialogHeader>
+   352→          <DialogTitle className="font-display uppercase">Создание аккаунта</DialogTitle>
+   353→          <DialogDescription>
+   354→            Создай игрока или стримера: ник и пароль отдаются ему для входа.
+   355→          </DialogDescription>
+   356→        </DialogHeader>
+   357→        <div className="space-y-4">
+   358→          <div className="space-y-1.5">
+   359→            <Label htmlFor="admin-create-nickname">Никнейм</Label>
+   360→            <Input
+   361→              id="admin-create-nickname"
+   362→              value={nickname}
+   363→              onChange={(e) => {
+   364→                setNickname(e.target.value);
+   365→                setNickError(null);
+   366→              }}
+   367→              placeholder="3-16 символов: латиница, цифры и _"
+   368→              aria-invalid={!!nickError}
+   369→            />
+   370→            {nickError && <p className="text-xs text-loss">{nickError}</p>}
+   371→          </div>
+   372→          <div className="space-y-1.5">
+   373→            <Label htmlFor="admin-create-password">Пароль</Label>
+   374→            <Input
+   375→              id="admin-create-password"
+   376→              type="password"
+   377→              value={password}
+   378→              onChange={(e) => setPassword(e.target.value)}
+   379→              placeholder="Минимум 6 символов"
+   380→            />
+   381→          </div>
+   382→          <div className="space-y-1.5">
+   383→            <Label htmlFor="admin-create-role">Роль</Label>
+   384→            <Select value={role} onValueChange={(v) => setRole(v as Role)}>
+   385→              <SelectTrigger id="admin-create-role" className="w-full">
+   386→                <SelectValue />
+   387→              </SelectTrigger>
+   388→              <SelectContent>
+   389→                <SelectItem value="PLAYER">Игрок</SelectItem>
+   390→                <SelectItem value="STREAMER">Стример</SelectItem>
+   391→                <SelectItem value="ADMIN">Администратор</SelectItem>
+   392→              </SelectContent>
+   393→            </Select>
+   394→          </div>
+   395→          <div className="grid grid-cols-2 gap-3">
+   396→            <div className="space-y-1.5">
+   397→              <Label htmlFor="admin-create-wins">Победы</Label>
+   398→              <Input
+   399→                id="admin-create-wins"
+   400→                type="number"
+   401→                min={0}
+   402→                value={wins}
+   403→                onChange={(e) => setWins(e.target.value)}
+   404→              />
+   405→            </div>
+   406→            <div className="space-y-1.5">
+   407→              <Label htmlFor="admin-create-losses">Поражения</Label>
+   408→              <Input
+   409→                id="admin-create-losses"
+   410→                type="number"
+   411→                min={0}
+   412→                value={losses}
+   413→                onChange={(e) => setLosses(e.target.value)}
+   414→              />
+   415→            </div>
+   416→            <div className="space-y-1.5">
+   417→              <Label htmlFor="admin-create-elo">ЭЛО</Label>
+   418→              <Input
+   419→                id="admin-create-elo"
+   420→                type="number"
+   421→                min={0}
+   422→                max={10000}
+   423→                value={elo}
+   424→                onChange={(e) => setElo(e.target.value)}
+   425→              />
+   426→            </div>
+   427→            <div className="space-y-1.5">
+   428→              <Label htmlFor="admin-create-streak">Винстрик</Label>
+   429→              <Input
+   430→                id="admin-create-streak"
+   431→                type="number"
+   432→                min={0}
+   433→                value={streak}
+   434→                onChange={(e) => setStreak(e.target.value)}
+   435→              />
+   436→            </div>
+   437→          </div>
+   438→          <div className="space-y-1.5">
+   439→            <Label htmlFor="admin-create-guild">Гильдия</Label>
+   440→            <Select value={guildId} onValueChange={setGuildId}>
+   441→              <SelectTrigger id="admin-create-guild" className="w-full">
+   442→                <SelectValue />
+   443→              </SelectTrigger>
+   444→              <SelectContent>
+   445→                <SelectItem value="none">Без гильдии</SelectItem>
+   446→                {guilds.map((g) => (
+   447→                  <SelectItem key={g.id} value={g.id}>
+   448→                    [{g.tag}] {g.name}
+   449→                  </SelectItem>
+   450→                ))}
+   451→              </SelectContent>
+   452→            </Select>
+   453→          </div>
+   454→          <Button
+   455→            className="w-full bg-brand text-white hover:bg-brand-strong"
+   456→            onClick={handleCreate}
+   457→            disabled={creating}
+   458→          >
+   459→            {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+   460→            Создать аккаунт
+   461→          </Button>
+   462→        </div>
+   463→      </DialogContent>
+   464→    </Dialog>
+   465→  );
+   466→}
+   467→
+   468→function UserRow({
+   469→  user,
+   470→  me,
+   471→  onEdit,
+   472→}: {
+   473→  user: AdminUserRow;
+   474→  me: PublicUser;
+   475→  onEdit: () => void;
+   476→}) {
+   477→  const qc = useQueryClient();
+   478→  const onErr = useToastError();
+   479→  const [deleting, setDeleting] = useState(false);
+   480→
+   481→  const handleDelete = async () => {
+   482→    setDeleting(true);
+   483→    try {
+   484→      await fetchJson(`/api/admin/users?id=${encodeURIComponent(user.id)}`, {
+   485→        method: "DELETE",
+   486→      });
+   487→      qc.invalidateQueries();
+   488→      toast.success("Игрок удалён");
+   489→    } catch (e) {
+   490→      onErr(e);
+   491→    } finally {
+   492→      setDeleting(false);
+   493→    }
+   494→  };
+   495→
+   496→  return (
+   497→    <div className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-accent">
+   498→      <PlayerAvatar nickname={user.nickname} size="sm" />
+   499→      <div className="min-w-0 flex-1">
+   500→        <div className="flex flex-wrap items-center gap-2">
+   501→          <span className="truncate text-sm font-semibold">{user.nickname}</span>
+   502→          <RoleBadge role={user.role} />
+   503→          {user.id === me.id && (
+   504→            <span className="text-[10px] italic text-muted-foreground">Это твой аккаунт</span>
+   505→          )}
+   506→        </div>
+   507→        <div className="mt-0.5 hidden gap-3 text-xs text-muted-foreground tabular-nums md:flex">
+   508→          <span>ЭЛО {user.elo}</span>
+   509→          <span>Побед {user.wins}</span>
+   510→          <span>Стрик {user.winStreak}</span>
+   511→        </div>
+   512→      </div>
+   513→      <LevelChip level={user.level} size="sm" />
+   514→      {user.rank !== null && (
+   515→        <span className="hidden rounded border border-[#f0c53c]/40 bg-[#f0c53c]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#f0c53c] tabular-nums sm:inline">
+   516→          #{user.rank}
+   517→        </span>
+   518→      )}
+   519→      <Button
+   520→        variant="outline"
+   521→        size="icon"
+   522→        aria-label={`Редактировать игрока ${user.nickname}`}
+   523→        onClick={onEdit}
+   524→      >
+   525→        <Pencil className="h-4 w-4" aria-hidden="true" />
+   526→      </Button>
+   527→      {user.id !== me.id && (
+   528→        <AlertDialog>
+   529→          <AlertDialogTrigger asChild>
+   530→            <Button
+   531→              variant="ghost"
+   532→              size="icon"
+   533→              className="text-loss hover:text-loss"
+   534→              aria-label={`Удалить игрока ${user.nickname}`}
+   535→            >
+   536→              <Trash2 className="h-4 w-4" aria-hidden="true" />
+   537→            </Button>
+   538→          </AlertDialogTrigger>
+   539→          <AlertDialogContent>
+   540→            <AlertDialogHeader>
+   541→              <AlertDialogTitle>Удалить игрока {user.nickname}?</AlertDialogTitle>
+   542→              <AlertDialogDescription>Профиль будет удалён безвозвратно.</AlertDialogDescription>
+   543→            </AlertDialogHeader>
+   544→            <AlertDialogFooter>
+   545→              <AlertDialogCancel>Отмена</AlertDialogCancel>
+   546→              <AlertDialogAction
+   547→                className="bg-loss text-white hover:bg-loss/90"
+   548→                onClick={handleDelete}
+   549→                disabled={deleting}
+   550→              >
+   551→                Удалить
+   552→              </AlertDialogAction>
+   553→            </AlertDialogFooter>
+   554→          </AlertDialogContent>
+   555→        </AlertDialog>
+   556→      )}
+   557→    </div>
+   558→  );
+   559→}
+   560→
+   561→function EditUserDialog({
+   562→  user,
+   563→  isSelf,
+   564→  guilds,
+   565→  onClose,
+   566→}: {
+   567→  user: AdminUserRow | null;
+   568→  isSelf: boolean;
+   569→  guilds: GuildCard[];
+   570→  onClose: () => void;
+   571→}) {
+   572→  const qc = useQueryClient();
+   573→  const onErr = useToastError();
+   574→  const [nickname, setNickname] = useState("");
+   575→  const [password, setPassword] = useState("");
+   576→  const [role, setRole] = useState<Role>("PLAYER");
+   577→  const [wins, setWins] = useState("0");
+   578→  const [losses, setLosses] = useState("0");
+   579→  const [elo, setElo] = useState("800");
+   580→  const [streak, setStreak] = useState("0");
+   581→  const [guildId, setGuildId] = useState("none");
+   582→  const [nickError, setNickError] = useState<string | null>(null);
+   583→  const [saving, setSaving] = useState(false);
+   584→
+   585→  useEffect(() => {
+   586→    if (user) {
+   587→      setNickname(user.nickname);
+   588→      setPassword("");
+   589→      setRole(user.role);
+   590→      setWins(String(user.wins));
+   591→      setLosses(String(user.losses));
+   592→      setElo(String(user.elo));
+   593→      setStreak(String(user.winStreak));
+   594→      setGuildId(user.guildId ?? "none");
+   595→      setNickError(null);
+   596→    }
+   597→  }, [user]);
+   598→
+   599→  const handleSave = async () => {
+   600→    if (!user) return;
+   601→    const nick = nickname.trim();
+   602→    const nickChanged = nick !== user.nickname;
+   603→    if (nickChanged) {
+   604→      const err = validateNickname(nick);
+   605→      if (err) {
+   606→        setNickError(err);
+   607→        return;
+   608→      }
+   609→    }
+   610→    if (password) {
+   611→      const passErr = validatePassword(password);
+   612→      if (passErr) {
+   613→        toast.error(passErr);
+   614→        return;
+   615→      }
+   616→    }
+   617→    setSaving(true);
+   618→    try {
+   619→      await fetchJson("/api/admin/users", {
+   620→        method: "PATCH",
+   621→        body: JSON.stringify({
+   622→          id: user.id,
+   623→          nickname: nickChanged ? nick : undefined,
+   624→          password: password || undefined,
+   625→          role: isSelf ? user.role : role,
+   626→          wins: toInt(wins),
+   627→          losses: toInt(losses),
+   628→          elo: toInt(elo),
+   629→          winStreak: toInt(streak),
+   630→          guildId: guildId === "none" ? null : guildId,
+   631→        }),
+   632→      });
+   633→      qc.invalidateQueries();
+   634→      toast.success("Сохранено");
+   635→      onClose();
+   636→    } catch (e) {
+   637→      onErr(e);
+   638→    } finally {
+   639→      setSaving(false);
+   640→    }
+   641→  };
+   642→
+   643→  return (
+   644→    <Dialog
+   645→      open={!!user}
+   646→      onOpenChange={(o) => {
+   647→        if (!o) onClose();
+   648→      }}
+   649→    >
+   650→      <DialogContent className="sm:max-w-md">
+   651→        <DialogHeader>
+   652→          <DialogTitle className="font-display uppercase">
+   653→            Редактирование {user?.nickname}
+   654→          </DialogTitle>
+   655→          <DialogDescription>Изменения применяются мгновенно.</DialogDescription>
+   656→        </DialogHeader>
+   657→        <div className="space-y-4">
+   658→          <div className="space-y-1.5">
+   659→            <Label htmlFor="admin-user-nickname">Никнейм</Label>
+   660→            <Input
+   661→              id="admin-user-nickname"
+   662→              value={nickname}
+   663→              onChange={(e) => {
+   664→                setNickname(e.target.value);
+   665→                setNickError(null);
+   666→              }}
+   667→              aria-invalid={!!nickError}
+   668→            />
+   669→            {nickError && <p className="text-xs text-loss">{nickError}</p>}
+   670→          </div>
+   671→          <div className="space-y-1.5">
+   672→            <Label htmlFor="admin-user-password">Новый пароль</Label>
+   673→            <Input
+   674→              id="admin-user-password"
+   675→              type="password"
+   676→              value={password}
+   677→              onChange={(e) => setPassword(e.target.value)}
+   678→              placeholder="Оставь пустым, чтобы не менять"
+   679→            />
+   680→          </div>
+   681→          {!isSelf && (
+   682→            <div className="space-y-1.5">
+   683→              <Label htmlFor="admin-user-role">Роль</Label>
+   684→              <Select value={role} onValueChange={(v) => setRole(v as Role)}>
+   685→                <SelectTrigger id="admin-user-role" className="w-full">
+   686→                  <SelectValue />
+   687→                </SelectTrigger>
+   688→                <SelectContent>
+   689→                  <SelectItem value="ADMIN">Администратор</SelectItem>
+   690→                  <SelectItem value="PLAYER">Игрок</SelectItem>
+   691→                  <SelectItem value="STREAMER">Стример</SelectItem>
+   692→                </SelectContent>
+   693→              </Select>
+   694→            </div>
+   695→          )}
+   696→          <div className="grid grid-cols-2 gap-3">
+   697→            <div className="space-y-1.5">
+   698→              <Label htmlFor="admin-user-wins">Победы</Label>
+   699→              <Input
+   700→                id="admin-user-wins"
+   701→                type="number"
+   702→                min={0}
+   703→                value={wins}
+   704→                onChange={(e) => setWins(e.target.value)}
+   705→              />
+   706→            </div>
+   707→            <div className="space-y-1.5">
+   708→              <Label htmlFor="admin-user-losses">Поражения</Label>
+   709→              <Input
+   710→                id="admin-user-losses"
+   711→                type="number"
+   712→                min={0}
+   713→                value={losses}
+   714→                onChange={(e) => setLosses(e.target.value)}
+   715→              />
+   716→            </div>
+   717→            <div className="space-y-1.5">
+   718→              <Label htmlFor="admin-user-elo">ЭЛО</Label>
+   719→              <Input
+   720→                id="admin-user-elo"
+   721→                type="number"
+   722→                min={0}
+   723→                max={10000}
+   724→                value={elo}
+   725→                onChange={(e) => setElo(e.target.value)}
+   726→              />
+   727→            </div>
+   728→            <div className="space-y-1.5">
+   729→              <Label htmlFor="admin-user-streak">Винстрик</Label>
+   730→              <Input
+   731→                id="admin-user-streak"
+   732→                type="number"
+   733→                min={0}
+   734→                value={streak}
+   735→                onChange={(e) => setStreak(e.target.value)}
+   736→              />
+   737→            </div>
+   738→          </div>
+   739→          <div className="space-y-1.5">
+   740→            <Label htmlFor="admin-user-guild">Гильдия</Label>
+   741→            <Select value={guildId} onValueChange={setGuildId}>
+   742→              <SelectTrigger id="admin-user-guild" className="w-full">
+   743→                <SelectValue />
+   744→              </SelectTrigger>
+   745→              <SelectContent>
+   746→                <SelectItem value="none">Без гильдии</SelectItem>
+   747→                {guilds.map((g) => (
+   748→                  <SelectItem key={g.id} value={g.id}>
+   749→                    [{g.tag}] {g.name}
+   750→                  </SelectItem>
+   751→                ))}
+   752→              </SelectContent>
+   753→            </Select>
+   754→          </div>
+   755→          <Button className="w-full bg-brand text-white hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
+   756→            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+   757→            Сохранить
+   758→          </Button>
+   759→        </div>
+   760→      </DialogContent>
+   761→    </Dialog>
+   762→  );
+   763→}
+   764→
+   765→/* ============================== Стримеры ============================== */
+   766→
+   767→function StreamersTab() {
+   768→  const qc = useQueryClient();
+   769→  const onErr = useToastError();
+   770→  const { data, isLoading } = useAdminStreamers(true);
+   771→  const { data: usersData } = useAdminUsers(true);
+   772→  const [name, setName] = useState("");
+   773→  const [url, setUrl] = useState("");
+   774→  const [userId, setUserId] = useState("none");
+   775→  const [adding, setAdding] = useState(false);
+   776→  const [editing, setEditing] = useState<AdminStreamerRow | null>(null);
+   777→
+   778→  const streamers = useMemo(() => data?.streamers ?? [], [data]);
+   779→  const users = useMemo(() => usersData?.users ?? [], [usersData]);
+   780→
+   781→  const handleAdd = async () => {
+   782→    const trimmedUrl = url.trim();
+   783→    const urlErr = validateYoutubeUrl(trimmedUrl);
+   784→    if (urlErr) {
+   785→      toast.error(urlErr);
+   786→      return;
+   787→    }
+   788→    setAdding(true);
+   789→    try {
+   790→      await fetchJson("/api/admin/streamers", {
+   791→        method: "POST",
+   792→        body: JSON.stringify({
+   793→          displayName: name.trim() || undefined,
+   794→          youtubeUrl: trimmedUrl,
+   795→          userId: userId === "none" ? null : userId,
+   796→        }),
+   797→      });
+   798→      qc.invalidateQueries();
+   799→      toast.success("Стример добавлен и проверен");
+   800→      setName("");
+   801→      setUrl("");
+   802→      setUserId("none");
+   803→    } catch (e) {
+   804→      onErr(e);
+   805→    } finally {
+   806→      setAdding(false);
+   807→    }
+   808→  };
+   809→
+   810→  return (
+   811→    <motion.div {...fadeUp} className="space-y-4">
+   812→      <div className="space-y-3 rounded-md border border-border bg-card p-4">
+   813→        <div className="grid gap-3 sm:grid-cols-2">
+   814→          <div className="space-y-1.5">
+   815→            <Label htmlFor="admin-streamer-name">Имя стримера</Label>
+   816→            <Input
+   817→              id="admin-streamer-name"
+   818→              value={name}
+   819→              onChange={(e) => setName(e.target.value)}
+   820→              placeholder="Например: NeRoTV — если пусто, возьмётся из ссылки"
+   821→            />
+   822→          </div>
+   823→          <div className="space-y-1.5">
+   824→            <Label htmlFor="admin-streamer-url">Ссылка на YouTube канал</Label>
+   825→            <Input
+   826→              id="admin-streamer-url"
+   827→              value={url}
+   828→              onChange={(e) => setUrl(e.target.value)}
+   829→              placeholder="https://www.youtube.com/@channel или UC..."
+   830→            />
+   831→          </div>
+   832→        </div>
+   833→        <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
+   834→          <div className="space-y-1.5">
+   835→            <Label htmlFor="admin-streamer-user">Привязать к игроку</Label>
+   836→            <Select value={userId} onValueChange={setUserId}>
+   837→              <SelectTrigger id="admin-streamer-user" className="w-full">
+   838→                <SelectValue />
+   839→              </SelectTrigger>
+   840→              <SelectContent>
+   841→                <SelectItem value="none">Не привязывать</SelectItem>
+   842→                {users.map((u) => (
+   843→                  <SelectItem key={u.id} value={u.id}>
+   844→                    {u.nickname}
+   845→                  </SelectItem>
+   846→                ))}
+   847→              </SelectContent>
+   848→            </Select>
+   849→          </div>
+   850→          <Button className="bg-brand text-white hover:bg-brand-strong" onClick={handleAdd} disabled={adding}>
+   851→            {adding ? (
+   852→              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+   853→            ) : (
+   854→              <UserPlus className="h-4 w-4" aria-hidden="true" />
+   855→            )}
+   856→            Добавить
+   857→          </Button>
+   858→        </div>
+   859→        <div className="space-y-1">
+   860→          <p className="text-xs text-muted-foreground">
+   861→            Добавление занимает несколько секунд — сервис сразу проверяет канал через YouTube.
+   862→          </p>
+   863→          <p className="text-xs text-muted-foreground">
+   864→            Поддерживаются: youtube.com/@канал, youtube.com/channel/UC..., @ник
+   865→          </p>
+   866→        </div>
+   867→      </div>
+   868→
+   869→      {isLoading ? (
+   870→        <div className="space-y-2">
+   871→          <RowSkeleton />
+   872→          <RowSkeleton />
+   873→        </div>
+   874→      ) : streamers.length === 0 ? (
+   875→        <EmptyState
+   876→          icon={Youtube}
+   877→          title="Стримеров пока нет"
+   878→          description="Добавь первый YouTube-канал через форму выше."
+   879→        />
+   880→      ) : (
+   881→        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+   882→          {streamers.map((s) => (
+   883→            <StreamerRow key={s.id} row={s} onEdit={() => setEditing(s)} />
+   884→          ))}
+   885→        </div>
+   886→      )}
+   887→
+   888→      <EditStreamerDialog row={editing} users={users} onClose={() => setEditing(null)} />
+   889→    </motion.div>
+   890→  );
+   891→}
+   892→
+   893→type LiveStatus = "LIVE" | "OFFLINE" | "UNKNOWN";
+   894→
+   895→function streamerStatus(row: AdminStreamerRow): LiveStatus {
+   896→  if (row.isLive) return "LIVE";
+   897→  return row.lastCheckedAt ? "OFFLINE" : "UNKNOWN";
+   898→}
+   899→
+   900→function StreamerStatusBadge({ status }: { status: LiveStatus }) {
+   901→  if (status === "LIVE") {
+   902→    return (
+   903→      <span className="inline-flex items-center gap-1.5 rounded border border-loss/40 bg-loss/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-loss">
+   904→        <span className="h-1.5 w-1.5 rounded-full bg-loss pulse-live" aria-hidden="true" />
+   905→        В эфире
+   906→      </span>
+   907→    );
+   908→  }
+   909→  if (status === "OFFLINE") {
+   910→    return (
+   911→      <span className="inline-flex items-center rounded border border-border bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+   912→        Оффлайн
+   913→      </span>
+   914→    );
+   915→  }
+   916→  return (
+   917→    <span className="inline-flex items-center rounded border border-dashed border-border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+   918→      Нет данных
+   919→    </span>
+   920→  );
+   921→}
+   922→
+   923→function StreamerRow({ row, onEdit }: { row: AdminStreamerRow; onEdit: () => void }) {
+   924→  const qc = useQueryClient();
+   925→  const onErr = useToastError();
+   926→  const [refreshing, setRefreshing] = useState(false);
+   927→  const [deleting, setDeleting] = useState(false);
+   928→
+   929→  const handleRefresh = async () => {
+   930→    setRefreshing(true);
+   931→    try {
+   932→      await fetchJson("/api/admin/streamers/refresh", {
+   933→        method: "POST",
+   934→        body: JSON.stringify({ id: row.id }),
+   935→      });
+   936→      qc.invalidateQueries();
+   937→    } catch (e) {
+   938→      onErr(e);
+   939→    } finally {
+   940→      setRefreshing(false);
+   941→    }
+   942→  };
+   943→
+   944→  const handleDelete = async () => {
+   945→    setDeleting(true);
+   946→    try {
+   947→      await fetchJson(`/api/admin/streamers?id=${encodeURIComponent(row.id)}`, {
+   948→        method: "DELETE",
+   949→      });
+   950→      qc.invalidateQueries();
+   951→      toast.success("Стример удалён");
+   952→    } catch (e) {
+   953→      onErr(e);
+   954→    } finally {
+   955→      setDeleting(false);
+   956→    }
+   957→  };
+   958→
+   959→  return (
+   960→    <div className="flex flex-col gap-3 p-3 transition-colors hover:bg-accent md:flex-row md:items-center">
+   961→      <StreamerAvatar
+   962→        nickname={row.displayName}
+   963→        avatarUrl={row.thumbnailUrl}
+   964→        size="md"
+   965→        isLive={row.isLive}
+   966→      />
+   967→      <div className="min-w-0 flex-1">
+   968→        <div className="flex flex-wrap items-center gap-2">
+   969→          <span className="text-sm font-semibold">{row.displayName}</span>
+   970→          <StreamerStatusBadge status={streamerStatus(row)} />
+   971→        </div>
+   972→        {row.channelTitle && (
+   973→          <p className="mt-0.5 truncate text-xs text-muted-foreground">{row.channelTitle}</p>
+   974→        )}
+   975→        <p className="mt-1 text-xs text-muted-foreground">
+   976→          {row.subscriberCount === null
+   977→            ? "—"
+   978→            : `${formatSubscribers(row.subscriberCount)} подписчиков`}
+   979→          {row.lastCheckedAt
+   980→            ? ` · обновлено ${new Date(row.lastCheckedAt).toLocaleTimeString("ru-RU", {
+   981→                hour: "2-digit",
+   982→                minute: "2-digit",
+   983→              })}`
+   984→            : ""}
+   985→        </p>
+   986→        <a
+   987→          href={row.youtubeUrl}
+   988→          target="_blank"
+   989→          rel="noreferrer"
+   990→          className="mt-1 block max-w-[220px] truncate text-xs text-brand hover:underline"
+   991→        >
+   992→          {row.youtubeUrl}
+   993→        </a>
+   994→      </div>
+   995→      <div className="flex items-center gap-2 md:ml-auto">
+   996→        <Button
+   997→          variant="outline"
+   998→          size="icon"
+   999→          aria-label="Обновить данные"
+  1000→          onClick={handleRefresh}
+  1001→          disabled={refreshing || deleting}
+  1002→        >
+  1003→          {refreshing ? (
+  1004→            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  1005→          ) : (
+  1006→            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+  1007→          )}
+  1008→        </Button>
+  1009→        <Button
+  1010→          variant="outline"
+  1011→          size="icon"
+  1012→          aria-label={`Редактировать стримера ${row.displayName}`}
+  1013→          onClick={onEdit}
+  1014→        >
+  1015→          <Pencil className="h-4 w-4" aria-hidden="true" />
+  1016→        </Button>
+  1017→        <AlertDialog>
+  1018→          <AlertDialogTrigger asChild>
+  1019→            <Button
+  1020→              variant="ghost"
+  1021→              size="icon"
+  1022→              className="text-loss hover:text-loss"
+  1023→              aria-label={`Удалить стримера ${row.displayName}`}
+  1024→            >
+  1025→              <Trash2 className="h-4 w-4" aria-hidden="true" />
+  1026→            </Button>
+  1027→          </AlertDialogTrigger>
+  1028→          <AlertDialogContent>
+  1029→            <AlertDialogHeader>
+  1030→              <AlertDialogTitle>Удалить стримера {row.displayName}?</AlertDialogTitle>
+  1031→              <AlertDialogDescription>
+  1032→                Канал исчезнет из ленты стримеров на платформе.
+  1033→              </AlertDialogDescription>
+  1034→            </AlertDialogHeader>
+  1035→            <AlertDialogFooter>
+  1036→              <AlertDialogCancel>Отмена</AlertDialogCancel>
+  1037→              <AlertDialogAction
+  1038→                className="bg-loss text-white hover:bg-loss/90"
+  1039→                onClick={handleDelete}
+  1040→                disabled={deleting}
+  1041→              >
+  1042→                Удалить
+  1043→              </AlertDialogAction>
+  1044→            </AlertDialogFooter>
+  1045→          </AlertDialogContent>
+  1046→        </AlertDialog>
+  1047→      </div>
+  1048→    </div>
+  1049→  );
+  1050→}
+  1051→
+  1052→function EditStreamerDialog({
+  1053→  row,
+  1054→  users,
+  1055→  onClose,
+  1056→}: {
+  1057→  row: AdminStreamerRow | null;
+  1058→  users: AdminUserRow[];
+  1059→  onClose: () => void;
+  1060→}) {
+  1061→  const qc = useQueryClient();
+  1062→  const onErr = useToastError();
+  1063→  const [displayName, setDisplayName] = useState("");
+  1064→  const [youtubeUrl, setYoutubeUrl] = useState("");
+  1065→  const [userId, setUserId] = useState("none");
+  1066→  const [saving, setSaving] = useState(false);
+  1067→
+  1068→  useEffect(() => {
+  1069→    if (row) {
+  1070→      setDisplayName(row.displayName);
+  1071→      setYoutubeUrl(row.youtubeUrl);
+  1072→      setUserId(row.userId ?? "none");
+  1073→    }
+  1074→  }, [row]);
+  1075→
+  1076→  const handleSave = async () => {
+  1077→    if (!row) return;
+  1078→    if (!displayName.trim()) {
+  1079→      toast.error("Имя не может быть пустым");
+  1080→      return;
+  1081→    }
+  1082→    const urlErr = validateYoutubeUrl(youtubeUrl.trim());
+  1083→    if (urlErr) {
+  1084→      toast.error(urlErr);
+  1085→      return;
+  1086→    }
+  1087→    setSaving(true);
+  1088→    try {
+  1089→      await fetchJson("/api/admin/streamers", {
+  1090→        method: "PATCH",
+  1091→        body: JSON.stringify({
+  1092→          id: row.id,
+  1093→          displayName: displayName.trim(),
+  1094→          youtubeUrl: youtubeUrl.trim(),
+  1095→          userId: userId === "none" ? null : userId,
+  1096→        }),
+  1097→      });
+  1098→      qc.invalidateQueries();
+  1099→      toast.success("Сохранено");
+  1100→      onClose();
+  1101→    } catch (e) {
+  1102→      onErr(e);
+  1103→    } finally {
+  1104→      setSaving(false);
+  1105→    }
+  1106→  };
+  1107→
+  1108→  return (
+  1109→    <Dialog
+  1110→      open={!!row}
+  1111→      onOpenChange={(o) => {
+  1112→        if (!o) onClose();
+  1113→      }}
+  1114→    >
+  1115→      <DialogContent className="sm:max-w-md">
+  1116→        <DialogHeader>
+  1117→          <DialogTitle className="font-display uppercase">
+  1118→            Редактирование {row?.displayName}
+  1119→          </DialogTitle>
+  1120→          <DialogDescription>Обнови имя, ссылку или привязку к игроку.</DialogDescription>
+  1121→        </DialogHeader>
+  1122→        <div className="space-y-4">
+  1123→          <div className="space-y-1.5">
+  1124→            <Label htmlFor="admin-streamer-edit-name">Имя</Label>
+  1125→            <Input
+  1126→              id="admin-streamer-edit-name"
+  1127→              value={displayName}
+  1128→              onChange={(e) => setDisplayName(e.target.value)}
+  1129→            />
+  1130→          </div>
+  1131→          <div className="space-y-1.5">
+  1132→            <Label htmlFor="admin-streamer-edit-url">Ссылка на YouTube канал</Label>
+  1133→            <Input
+  1134→              id="admin-streamer-edit-url"
+  1135→              value={youtubeUrl}
+  1136→              onChange={(e) => setYoutubeUrl(e.target.value)}
+  1137→              placeholder="https://www.youtube.com/@channel или UC..."
+  1138→            />
+  1139→          </div>
+  1140→          <div className="space-y-1.5">
+  1141→            <Label htmlFor="admin-streamer-edit-user">Привязка к игроку</Label>
+  1142→            <Select value={userId} onValueChange={setUserId}>
+  1143→              <SelectTrigger id="admin-streamer-edit-user" className="w-full">
+  1144→                <SelectValue />
+  1145→              </SelectTrigger>
+  1146→              <SelectContent>
+  1147→                <SelectItem value="none">Не привязывать</SelectItem>
+  1148→                {users.map((u) => (
+  1149→                  <SelectItem key={u.id} value={u.id}>
+  1150→                    {u.nickname}
+  1151→                  </SelectItem>
+  1152→                ))}
+  1153→              </SelectContent>
+  1154→            </Select>
+  1155→          </div>
+  1156→          <Button className="w-full bg-brand text-white hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
+  1157→            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+  1158→            Сохранить
+  1159→          </Button>
+  1160→        </div>
+  1161→      </DialogContent>
+  1162→    </Dialog>
+  1163→  );
+  1164→}
+  1165→
+  1166→/* ============================== Гильдии ============================== */
+  1167→
+  1168→function GuildsTab() {
+  1169→  const qc = useQueryClient();
+  1170→  const onErr = useToastError();
+  1171→  const { data, isLoading } = useGuilds();
+  1172→  const { data: usersData } = useAdminUsers(true);
+  1173→  const [name, setName] = useState("");
+  1174→  const [tag, setTag] = useState("");
+  1175→  const [creating, setCreating] = useState(false);
+  1176→  const [editingId, setEditingId] = useState<string | null>(null);
+  1177→
+  1178→  const guilds = useMemo(() => data?.guilds ?? [], [data]);
+  1179→  const users = useMemo(() => usersData?.users ?? [], [usersData]);
+  1180→  const editingGuild = useMemo(
+  1181→    () => guilds.find((g) => g.id === editingId) ?? null,
+  1182→    [guilds, editingId]
+  1183→  );
+  1184→
+  1185→  const handleCreate = async () => {
+  1186→    const n = name.trim();
+  1187→    const t = tag.trim().toUpperCase();
+  1188→    if (n.length < 2) {
+  1189→      toast.error("Название гильдии: минимум 2 символа");
+  1190→      return;
+  1191→    }
+  1192→    if (t.length < 2) {
+  1193→      toast.error("Тег гильдии: минимум 2 символа");
+  1194→      return;
+  1195→    }
+  1196→    setCreating(true);
+  1197→    try {
+  1198→      await fetchJson("/api/admin/guilds", {
+  1199→        method: "POST",
+  1200→        body: JSON.stringify({ name: n, tag: t, description: "" }),
+  1201→      });
+  1202→      qc.invalidateQueries();
+  1203→      toast.success("Гильдия создана");
+  1204→      setName("");
+  1205→      setTag("");
+  1206→    } catch (e) {
+  1207→      onErr(e);
+  1208→    } finally {
+  1209→      setCreating(false);
+  1210→    }
+  1211→  };
+  1212→
+  1213→  return (
+  1214→    <motion.div {...fadeUp} className="space-y-4">
+  1215→      <div className="grid items-end gap-3 rounded-md border border-border bg-card p-4 sm:grid-cols-[1fr_120px_auto]">
+  1216→        <div className="space-y-1.5">
+  1217→          <Label htmlFor="admin-guild-name">Название</Label>
+  1218→          <Input
+  1219→            id="admin-guild-name"
+  1220→            value={name}
+  1221→            onChange={(e) => setName(e.target.value)}
+  1222→            placeholder="Название гильдии"
+  1223→          />
+  1224→        </div>
+  1225→        <div className="space-y-1.5">
+  1226→          <Label htmlFor="admin-guild-tag">Тег</Label>
+  1227→          <Input
+  1228→            id="admin-guild-tag"
+  1229→            value={tag}
+  1230→            onChange={(e) => setTag(e.target.value.toUpperCase())}
+  1231→            placeholder="Тег (2-6)"
+  1232→            maxLength={6}
+  1233→            className="uppercase"
+  1234→          />
+  1235→        </div>
+  1236→        <Button className="bg-brand text-white hover:bg-brand-strong" onClick={handleCreate} disabled={creating}>
+  1237→          {creating ? (
+  1238→            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  1239→          ) : (
+  1240→            <Plus className="h-4 w-4" aria-hidden="true" />
+  1241→          )}
+  1242→          Создать
+  1243→        </Button>
+  1244→      </div>
+  1245→
+  1246→      {isLoading ? (
+  1247→        <div className="space-y-2">
+  1248→          <RowSkeleton />
+  1249→          <RowSkeleton />
+  1250→        </div>
+  1251→      ) : guilds.length === 0 ? (
+  1252→        <EmptyState
+  1253→          icon={Swords}
+  1254→          title="Гильдий пока нет"
+  1255→          description="Создай первую гильдию через форму выше."
+  1256→        />
+  1257→      ) : (
+  1258→        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+  1259→          {guilds.map((g) => (
+  1260→            <GuildRow key={g.id} guild={g} onEdit={() => setEditingId(g.id)} />
+  1261→          ))}
+  1262→        </div>
+  1263→      )}
+  1264→
+  1265→      <EditGuildDialog guild={editingGuild} users={users} onClose={() => setEditingId(null)} />
+  1266→    </motion.div>
+  1267→  );
+  1268→}
+  1269→
+  1270→function GuildRow({ guild, onEdit }: { guild: GuildCard; onEdit: () => void }) {
+  1271→  const qc = useQueryClient();
+  1272→  const onErr = useToastError();
+  1273→  const [deleting, setDeleting] = useState(false);
+  1274→
+  1275→  const handleDelete = async () => {
+  1276→    setDeleting(true);
+  1277→    try {
+  1278→      await fetchJson(`/api/admin/guilds?id=${encodeURIComponent(guild.id)}`, {
+  1279→        method: "DELETE",
+  1280→      });
+  1281→      qc.invalidateQueries();
+  1282→      toast.success("Гильдия удалена");
+  1283→    } catch (e) {
+  1284→      onErr(e);
+  1285→    } finally {
+  1286→      setDeleting(false);
+  1287→    }
+  1288→  };
+  1289→
+  1290→  return (
+  1291→    <div className="flex items-center gap-3 p-3 transition-colors hover:bg-accent">
+  1292→      <div
+  1293→        className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-brand/40 bg-brand/10"
+  1294→        aria-hidden="true"
+  1295→      >
+  1296→        <span className="font-display text-[10px] font-bold text-brand">{guild.tag}</span>
+  1297→      </div>
+  1298→      <div className="min-w-0 flex-1">
+  1299→        <div className="truncate text-sm font-semibold">{guild.name}</div>
+  1300→        <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+  1301→          {guild.membersCount} игроков · место #{guild.rank}
+  1302→        </div>
+  1303→        {guild.description && (
+  1304→          <p className="mt-0.5 truncate text-xs text-muted-foreground">{guild.description}</p>
+  1305→        )}
+  1306→      </div>
+  1307→      <Button
+  1308→        variant="outline"
+  1309→        size="icon"
+  1310→        aria-label={`Редактировать гильдию ${guild.name}`}
+  1311→        onClick={onEdit}
+  1312→      >
+  1313→        <Pencil className="h-4 w-4" aria-hidden="true" />
+  1314→      </Button>
+  1315→      <AlertDialog>
+  1316→        <AlertDialogTrigger asChild>
+  1317→          <Button
+  1318→            variant="ghost"
+  1319→            size="icon"
+  1320→            className="text-loss hover:text-loss"
+  1321→            aria-label={`Удалить гильдию ${guild.name}`}
+  1322→          >
+  1323→            <Trash2 className="h-4 w-4" aria-hidden="true" />
+  1324→          </Button>
+  1325→        </AlertDialogTrigger>
+  1326→        <AlertDialogContent>
+  1327→          <AlertDialogHeader>
+  1328→            <AlertDialogTitle>Удалить гильдию {guild.name}?</AlertDialogTitle>
+  1329→            <AlertDialogDescription>
+  1330→              Гильдия будет удалена безвозвратно, состав отвяжется автоматически.
+  1331→            </AlertDialogDescription>
+  1332→          </AlertDialogHeader>
+  1333→          <AlertDialogFooter>
+  1334→            <AlertDialogCancel>Отмена</AlertDialogCancel>
+  1335→            <AlertDialogAction
+  1336→              className="bg-loss text-white hover:bg-loss/90"
+  1337→              onClick={handleDelete}
+  1338→              disabled={deleting}
+  1339→            >
+  1340→              Удалить
+  1341→            </AlertDialogAction>
+  1342→          </AlertDialogFooter>
+  1343→        </AlertDialogContent>
+  1344→      </AlertDialog>
+  1345→    </div>
+  1346→  );
+  1347→}
+  1348→
+  1349→function EditGuildDialog({
+  1350→  guild,
+  1351→  users,
+  1352→  onClose,
+  1353→}: {
+  1354→  guild: GuildCard | null;
+  1355→  users: AdminUserRow[];
+  1356→  onClose: () => void;
+  1357→}) {
+  1358→  return (
+  1359→    <Dialog
+  1360→      open={!!guild}
+  1361→      onOpenChange={(o) => {
+  1362→        if (!o) onClose();
+  1363→      }}
+  1364→    >
+  1365→      <DialogContent className="sm:max-w-md">
+  1366→        {guild ? <EditGuildForm key={guild.id} guild={guild} users={users} onClose={onClose} /> : null}
+  1367→      </DialogContent>
+  1368→    </Dialog>
+  1369→  );
+  1370→}
+  1371→
+  1372→function EditGuildForm({
+  1373→  guild,
+  1374→  users,
+  1375→  onClose,
+  1376→}: {
+  1377→  guild: GuildCard;
+  1378→  users: AdminUserRow[];
+  1379→  onClose: () => void;
+  1380→}) {
+  1381→  const qc = useQueryClient();
+  1382→  const onErr = useToastError();
+  1383→  const [name, setName] = useState(guild.name);
+  1384→  const [tag, setTag] = useState(guild.tag);
+  1385→  const [description, setDescription] = useState(guild.description ?? "");
+  1386→  const [addUserId, setAddUserId] = useState("none");
+  1387→  const [saving, setSaving] = useState(false);
+  1388→  const [memberBusy, setMemberBusy] = useState(false);
+  1389→
+  1390→  const availableUsers = useMemo(
+  1391→    () => users.filter((u) => u.guildId !== guild.id),
+  1392→    [users, guild.id]
+  1393→  );
+  1394→
+  1395→  const handleSave = async () => {
+  1396→    const n = name.trim();
+  1397→    const t = tag.trim().toUpperCase();
+  1398→    if (n.length < 2) {
+  1399→      toast.error("Название гильдии: минимум 2 символа");
+  1400→      return;
+  1401→    }
+  1402→    if (t.length < 2) {
+  1403→      toast.error("Тег гильдии: минимум 2 символа");
+  1404→      return;
+  1405→    }
+  1406→    setSaving(true);
+  1407→    try {
+  1408→      await fetchJson("/api/admin/guilds", {
+  1409→        method: "PATCH",
+  1410→        body: JSON.stringify({ id: guild.id, name: n, tag: t, description: description.trim() }),
+  1411→      });
+  1412→      qc.invalidateQueries();
+  1413→      toast.success("Сохранено");
+  1414→      onClose();
+  1415→    } catch (e) {
+  1416→      onErr(e);
+  1417→    } finally {
+  1418→      setSaving(false);
+  1419→    }
+  1420→  };
+  1421→
+  1422→  const handleAddMember = async () => {
+  1423→    if (addUserId === "none") return;
+  1424→    setMemberBusy(true);
+  1425→    try {
+  1426→      await fetchJson("/api/admin/guilds", {
+  1427→        method: "PATCH",
+  1428→        body: JSON.stringify({ id: guild.id, addUserId }),
+  1429→      });
+  1430→      qc.invalidateQueries();
+  1431→      toast.success("Игрок добавлен в гильдию");
+  1432→      setAddUserId("none");
+  1433→    } catch (e) {
+  1434→      onErr(e);
+  1435→    } finally {
+  1436→      setMemberBusy(false);
+  1437→    }
+  1438→  };
+  1439→
+  1440→  const handleRemoveMember = async (memberId: string) => {
+  1441→    setMemberBusy(true);
+  1442→    try {
+  1443→      await fetchJson("/api/admin/guilds", {
+  1444→        method: "PATCH",
+  1445→        body: JSON.stringify({ id: guild.id, removeUserId: memberId }),
+  1446→      });
+  1447→      qc.invalidateQueries();
+  1448→      toast.success("Игрок покинул гильдию");
+  1449→    } catch (e) {
+  1450→      onErr(e);
+  1451→    } finally {
+  1452→      setMemberBusy(false);
+  1453→    }
+  1454→  };
+  1455→
+  1456→  return (
+  1457→    <div className="space-y-4">
+  1458→      <DialogHeader>
+  1459→        <DialogTitle className="font-display uppercase">Редактирование {guild.name}</DialogTitle>
+  1460→        <DialogDescription>Основные данные и состав гильдии.</DialogDescription>
+  1461→      </DialogHeader>
+  1462→
+  1463→      <div className="space-y-1.5">
+  1464→        <Label htmlFor="admin-guild-edit-name">Название</Label>
+  1465→        <Input
+  1466→          id="admin-guild-edit-name"
+  1467→          value={name}
+  1468→          onChange={(e) => setName(e.target.value)}
+  1469→        />
+  1470→      </div>
+  1471→      <div className="space-y-1.5">
+  1472→        <Label htmlFor="admin-guild-edit-tag">Тег</Label>
+  1473→        <Input
+  1474→          id="admin-guild-edit-tag"
+  1475→          value={tag}
+  1476→          onChange={(e) => setTag(e.target.value.toUpperCase())}
+  1477→          maxLength={6}
+  1478→          className="uppercase"
+  1479→        />
+  1480→      </div>
+  1481→      <div className="space-y-1.5">
+  1482→        <Label htmlFor="admin-guild-edit-desc">Описание</Label>
+  1483→        <Textarea
+  1484→          id="admin-guild-edit-desc"
+  1485→          rows={3}
+  1486→          value={description}
+  1487→          onChange={(e) => setDescription(e.target.value)}
+  1488→          placeholder="Пара слов о гильдии"
+  1489→        />
+  1490→      </div>
+  1491→      <Button className="w-full bg-brand text-white hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
+  1492→        {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+  1493→        Сохранить
+  1494→      </Button>
+  1495→
+  1496→      <Separator className="bg-border" />
+  1497→
+  1498→      <div className="space-y-2">
+  1499→        <p className="section-title">Состав ({guild.members.length})</p>
+  1500→        <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-md border border-border bg-card">
+  1501→          {guild.members.length === 0 ? (
+  1502→            <p className="text-xs text-muted-foreground">В гильдии пока нет игроков.</p>
+  1503→          ) : (
+  1504→            guild.members.map((m) => (
+  1505→              <div
+  1506→                key={m.id}
+  1507→                className="flex items-center gap-2 px-2.5 py-1.5 transition-colors hover:bg-accent"
+  1508→              >
+  1509→                <PlayerAvatar nickname={m.nickname} size="sm" />
+  1510→                <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.nickname}</span>
+  1511→                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">ЭЛО {m.elo}</span>
+  1512→                <Button
+  1513→                  variant="ghost"
+  1514→                  size="icon"
+  1515→                  className="h-8 w-8 shrink-0 text-loss hover:text-loss"
+  1516→                  aria-label={`Убрать ${m.nickname} из гильдии`}
+  1517→                  onClick={() => handleRemoveMember(m.id)}
+  1518→                  disabled={memberBusy}
+  1519→                >
+  1520→                  <UserMinus className="h-4 w-4" aria-hidden="true" />
+  1521→                </Button>
+  1522→              </div>
+  1523→            ))
+  1524→          )}
+  1525→        </div>
+  1526→        <div className="flex gap-2">
+  1527→          <Select value={addUserId} onValueChange={setAddUserId}>
+  1528→            <SelectTrigger className="flex-1" aria-label="Добавить игрока в гильдию">
+  1529→              <SelectValue />
+  1530→            </SelectTrigger>
+  1531→            <SelectContent>
+  1532→              <SelectItem value="none">Выбери игрока</SelectItem>
+  1533→              {availableUsers.map((u) => (
+  1534→                <SelectItem key={u.id} value={u.id}>
+  1535→                  {u.nickname}
+  1536→                </SelectItem>
+  1537→              ))}
+  1538→            </SelectContent>
+  1539→          </Select>
+  1540→          <Button className="bg-brand text-white hover:bg-brand-strong" onClick={handleAddMember} disabled={memberBusy || addUserId === "none"}>
+  1541→            <UserPlus className="h-4 w-4" aria-hidden="true" />
+  1542→            Добавить
+  1543→          </Button>
+  1544→        </div>
+  1545→      </div>
+  1546→    </div>
+  1547→  );
+  1548→}
+  1549→
+  1550→/* ============================== Матчи ============================== */
+  1551→
+  1552→function MatchesTab() {
+  1553→  const qc = useQueryClient();
+  1554→  const onErr = useToastError();
+  1555→  const { data, isLoading } = useAdminMatches(true);
+  1556→  const { data: usersData, isLoading: usersLoading } = useAdminUsers(true);
+  1557→  const [winnerId, setWinnerId] = useState("none");
+  1558→  const [loserId, setLoserId] = useState("none");
+  1559→  const [winnerScore, setWinnerScore] = useState("6");
+  1560→  const [loserScore, setLoserScore] = useState("4");
+  1561→  const [map, setMap] = useState("");
+  1562→  const [mode, setMode] = useState("");
+  1563→  const [saving, setSaving] = useState(false);
+  1564→
+  1565→  const matches = useMemo(() => data?.matches ?? [], [data]);
+  1566→  const users = useMemo(() => usersData?.users ?? [], [usersData]);
+  1567→  const samePlayer = winnerId !== "none" && winnerId === loserId;
+  1568→
+  1569→  const handleRecord = async () => {
+  1570→    if (winnerId === "none" || loserId === "none") {
+  1571→      toast.error("Выбери победителя и проигравшего");
+  1572→      return;
+  1573→    }
+  1574→    if (winnerId === loserId) {
+  1575→      toast.error("Игрок не может играть сам с собой");
+  1576→      return;
+  1577→    }
+  1578→    const ws = toInt(winnerScore);
+  1579→    const ls = toInt(loserScore);
+  1580→    if (ws <= ls) {
+  1581→      toast.error("Счёт победителя должен быть больше счёта проигравшего");
+  1582→      return;
+  1583→    }
+  1584→    setSaving(true);
+  1585→    try {
+  1586→      await fetchJson("/api/admin/matches", {
+  1587→        method: "POST",
+  1588→        body: JSON.stringify({
+  1589→          winnerId,
+  1590→          loserId,
+  1591→          winnerScore: ws,
+  1592→          loserScore: ls,
+  1593→          map: map.trim() || undefined,
+  1594→          mode: mode.trim() || undefined,
+  1595→        }),
+  1596→      });
+  1597→      qc.invalidateQueries();
+  1598→      const wName = users.find((u) => u.id === winnerId)?.nickname ?? "";
+  1599→      toast.success(`Матч записан: ${wName} забирает ЭЛО`);
+  1600→      setWinnerId("none");
+  1601→      setLoserId("none");
+  1602→      setMap("");
+  1603→      setMode("");
+  1604→    } catch (e) {
+  1605→      onErr(e);
+  1606→    } finally {
+  1607→      setSaving(false);
+  1608→    }
+  1609→  };
+  1610→
+  1611→  const handleDelete = async (id: string) => {
+  1612→    try {
+  1613→      await fetchJson(`/api/admin/matches?id=${encodeURIComponent(id)}`, {
+  1614→        method: "DELETE",
+  1615→      });
+  1616→      qc.invalidateQueries();
+  1617→      toast.success("Матч удалён, статистика откатана");
+  1618→    } catch (e) {
+  1619→      onErr(e);
+  1620→    }
+  1621→  };
+  1622→
+  1623→  return (
+  1624→    <motion.div {...fadeUp} className="space-y-4">
+  1625→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  1626→        <div className="flex h-11 items-center gap-2 border-b border-border px-4">
+  1627→          <Swords className="h-4 w-4 text-white" aria-hidden="true" />
+  1628→          <h3 className="section-title">Записать матч</h3>
+  1629→        </div>
+  1630→        <div className="p-4">
+  1631→          <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+  1632→            ЭЛО пересчитается автоматически: победитель забирает очки и продлевает серию,
+  1633→            у проигравшего серия обнуляется.
+  1634→          </p>
+  1635→          <div className="grid gap-3 sm:grid-cols-2">
+  1636→            <div className="space-y-1.5">
+  1637→              <Label htmlFor="admin-match-winner">Победитель</Label>
+  1638→              <Select value={winnerId} onValueChange={setWinnerId}>
+  1639→                <SelectTrigger id="admin-match-winner" aria-label="Победитель матча">
+  1640→                  <SelectValue placeholder="Выбери игрока" />
+  1641→                </SelectTrigger>
+  1642→                <SelectContent className="max-h-60">
+  1643→                  {users.map((u) => (
+  1644→                    <SelectItem key={u.id} value={u.id}>
+  1645→                      {u.nickname}
+  1646→                    </SelectItem>
+  1647→                  ))}
+  1648→                </SelectContent>
+  1649→              </Select>
+  1650→            </div>
+  1651→            <div className="space-y-1.5">
+  1652→              <Label htmlFor="admin-match-loser">Проигравший</Label>
+  1653→              <Select value={loserId} onValueChange={setLoserId}>
+  1654→                <SelectTrigger
+  1655→                  id="admin-match-loser"
+  1656→                  aria-label="Проигравший матча"
+  1657→                  aria-invalid={samePlayer}
+  1658→                >
+  1659→                  <SelectValue placeholder="Выбери игрока" />
+  1660→                </SelectTrigger>
+  1661→                <SelectContent className="max-h-60">
+  1662→                  {users.map((u) => (
+  1663→                    <SelectItem key={u.id} value={u.id}>
+  1664→                      {u.nickname}
+  1665→                    </SelectItem>
+  1666→                  ))}
+  1667→                </SelectContent>
+  1668→              </Select>
+  1669→              {samePlayer && (
+  1670→                <p className="text-xs text-loss">Игрок не может играть сам с собой</p>
+  1671→              )}
+  1672→            </div>
+  1673→          </div>
+  1674→          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+  1675→            <div className="space-y-1.5">
+  1676→              <Label htmlFor="admin-match-map">Карта</Label>
+  1677→              <Input
+  1678→                id="admin-match-map"
+  1679→                value={map}
+  1680→                onChange={(e) => setMap(e.target.value)}
+  1681→                placeholder="BERMUDA"
+  1682→                maxLength={40}
+  1683→              />
+  1684→            </div>
+  1685→            <div className="space-y-1.5">
+  1686→              <Label htmlFor="admin-match-mode">Режим</Label>
+  1687→              <Input
+  1688→                id="admin-match-mode"
+  1689→                value={mode}
+  1690→                onChange={(e) => setMode(e.target.value)}
+  1691→                placeholder="BO3"
+  1692→                maxLength={40}
+  1693→              />
+  1694→            </div>
+  1695→          </div>
+  1696→          <div className="mt-3 flex flex-wrap items-end gap-3">
+  1697→            <div className="w-24 space-y-1.5">
+  1698→              <Label htmlFor="admin-match-winner-score">Счёт В</Label>
+  1699→              <Input
+  1700→                id="admin-match-winner-score"
+  1701→                type="number"
+  1702→                min={0}
+  1703→                max={100}
+  1704→                value={winnerScore}
+  1705→                onChange={(e) => setWinnerScore(e.target.value)}
+  1706→              />
+  1707→            </div>
+  1708→            <div className="w-24 space-y-1.5">
+  1709→              <Label htmlFor="admin-match-loser-score">Счёт П</Label>
+  1710→              <Input
+  1711→                id="admin-match-loser-score"
+  1712→                type="number"
+  1713→                min={0}
+  1714→                max={100}
+  1715→                value={loserScore}
+  1716→                onChange={(e) => setLoserScore(e.target.value)}
+  1717→              />
+  1718→            </div>
+  1719→            <Button
+  1720→              className="bg-brand text-white hover:bg-brand-strong"
+  1721→              onClick={handleRecord}
+  1722→              disabled={saving || usersLoading}
+  1723→            >
+  1724→              {saving ? (
+  1725→                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  1726→              ) : (
+  1727→                <Plus className="h-4 w-4" aria-hidden="true" />
+  1728→              )}
+  1729→              Записать матч
+  1730→            </Button>
+  1731→          </div>
+  1732→        </div>
+  1733→      </div>
+  1734→
+  1735→      <div className="section-title mb-1">Последние матчи</div>
+  1736→      {isLoading ? (
+  1737→        <div className="space-y-2">
+  1738→          <RowSkeleton />
+  1739→          <RowSkeleton />
+  1740→          <RowSkeleton />
+  1741→        </div>
+  1742→      ) : matches.length === 0 ? (
+  1743→        <EmptyState
+  1744→          icon={Swords}
+  1745→          title="Матчей пока нет"
+  1746→          description="Запиши первый заруб через форму выше — статистика обновится автоматически."
+  1747→        />
+  1748→      ) : (
+  1749→        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+  1750→          {matches.map((m) => (
+  1751→            <MatchRow key={m.id} match={m} onDelete={() => handleDelete(m.id)} />
+  1752→          ))}
+  1753→        </div>
+  1754→      )}
+  1755→    </motion.div>
+  1756→  );
+  1757→}
+  1758→
+  1759→function MatchRow({ match, onDelete }: { match: MatchCard; onDelete: () => void }) {
+  1760→  return (
+  1761→    <div className="flex h-11 items-center gap-3 px-3 transition-colors hover:bg-accent">
+  1762→      <span className="hidden shrink-0 rounded border border-border bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground sm:inline-block">
+  1763→        {match.map ?? "Заруб"}
+  1764→        {match.mode ? ` · ${match.mode}` : ""}
+  1765→      </span>
+  1766→      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+  1767→        <PlayerAvatar nickname={match.winnerNickname} size="sm" />
+  1768→        <span className="truncate font-display text-sm font-bold uppercase text-brand">
+  1769→          {match.winnerNickname}
+  1770→        </span>
+  1771→        <span className="rounded bg-brand/10 px-1.5 py-0.5 font-display text-xs font-bold text-brand tabular-nums">
+  1772→          {match.winnerScore} : {match.loserScore}
+  1773→        </span>
+  1774→        <span className="truncate font-display text-sm font-bold uppercase text-muted-foreground">
+  1775→          {match.loserNickname}
+  1776→        </span>
+  1777→        <PlayerAvatar nickname={match.loserNickname} size="sm" />
+  1778→      </div>
+  1779→      <span className="shrink-0 font-display text-xs font-bold text-win tabular-nums">
+  1780→        +{match.eloDelta} ЭЛО
+  1781→      </span>
+  1782→      <TimeAgo iso={match.createdAt} className="hidden shrink-0 sm:inline-flex" />
+  1783→      <AlertDialog>
+  1784→        <AlertDialogTrigger asChild>
+  1785→          <Button
+  1786→            variant="ghost"
+  1787→            size="icon"
+  1788→            className="shrink-0 text-loss hover:text-loss"
+  1789→            aria-label={`Удалить матч ${match.winnerNickname} — ${match.loserNickname}`}
+  1790→          >
+  1791→            <Trash2 className="h-4 w-4" aria-hidden="true" />
+  1792→          </Button>
+  1793→        </AlertDialogTrigger>
+  1794→        <AlertDialogContent>
+  1795→          <AlertDialogHeader>
+  1796→            <AlertDialogTitle>
+  1797→              Удалить матч {match.winnerNickname} — {match.loserNickname}?
+  1798→            </AlertDialogTitle>
+  1799→            <AlertDialogDescription>
+  1800→              Статистика откатится: победитель потеряет {match.eloDelta} ЭЛО и победу,
+  1801→              проигравший вернёт ЭЛО. Серии пересчитаются по истории матчей.
+  1802→            </AlertDialogDescription>
+  1803→          </AlertDialogHeader>
+  1804→          <AlertDialogFooter>
+  1805→            <AlertDialogCancel>Отмена</AlertDialogCancel>
+  1806→            <AlertDialogAction
+  1807→              className="bg-loss text-white hover:bg-loss/90"
+  1808→              onClick={onDelete}
+  1809→            >
+  1810→              Удалить
+  1811→            </AlertDialogAction>
+  1812→          </AlertDialogFooter>
+  1813→        </AlertDialogContent>
+  1814→      </AlertDialog>
+  1815→    </div>
+  1816→  );
+  1817→}
+  1818→
+  1819→/* ============================== Новости ============================== */
+  1820→
+  1821→function NewsTab() {
+  1822→  const qc = useQueryClient();
+  1823→  const onErr = useToastError();
+  1824→  const { data, isLoading } = useAdminNews(true);
+  1825→  const [tag, setTag] = useState<NewsTag>("NEWS");
+  1826→  const [title, setTitle] = useState("");
+  1827→  const [body, setBody] = useState("");
+  1828→  const [creating, setCreating] = useState(false);
+  1829→  const [editing, setEditing] = useState<NewsCard | null>(null);
+  1830→
+  1831→  const news = useMemo(() => data?.news ?? [], [data]);
+  1832→
+  1833→  const handleCreate = async () => {
+  1834→    const t = title.trim();
+  1835→    const b = body.trim();
+  1836→    if (t.length < 3) {
+  1837→      toast.error("Заголовок: минимум 3 символа");
+  1838→      return;
+  1839→    }
+  1840→    if (b.length < 3) {
+  1841→      toast.error("Текст новости: минимум 3 символа");
+  1842→      return;
+  1843→    }
+  1844→    setCreating(true);
+  1845→    try {
+  1846→      await fetchJson("/api/admin/news", {
+  1847→        method: "POST",
+  1848→        body: JSON.stringify({ tag, title: t, body: b }),
+  1849→      });
+  1850→      qc.invalidateQueries();
+  1851→      toast.success("Новость опубликована");
+  1852→      setTitle("");
+  1853→      setBody("");
+  1854→      setTag("NEWS");
+  1855→    } catch (e) {
+  1856→      onErr(e);
+  1857→    } finally {
+  1858→      setCreating(false);
+  1859→    }
+  1860→  };
+  1861→
+  1862→  const handleDelete = async (id: string) => {
+  1863→    try {
+  1864→      await fetchJson(`/api/admin/news?id=${encodeURIComponent(id)}`, {
+  1865→        method: "DELETE",
+  1866→      });
+  1867→      qc.invalidateQueries();
+  1868→      toast.success("Новость удалена");
+  1869→    } catch (e) {
+  1870→      onErr(e);
+  1871→    }
+  1872→  };
+  1873→
+  1874→  return (
+  1875→    <motion.div {...fadeUp} className="space-y-4">
+  1876→      <div className="overflow-hidden rounded-md border border-border bg-card">
+  1877→        <div className="flex h-11 items-center gap-2 border-b border-border px-4">
+  1878→          <Newspaper className="h-4 w-4 text-white" aria-hidden="true" />
+  1879→          <h3 className="section-title">Опубликовать новость</h3>
+  1880→        </div>
+  1881→        <div className="p-4">
+  1882→          <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+  1883→            Новость появится в ленте на главной: серии побед, сенсации, турниры и анонсы.
+  1884→          </p>
+  1885→          <div className="space-y-3">
+  1886→            <div className="space-y-1.5">
+  1887→              <Label htmlFor="admin-news-tag">Категория</Label>
+  1888→              <Select value={tag} onValueChange={(v) => setTag(v as NewsTag)}>
+  1889→                <SelectTrigger id="admin-news-tag" aria-label="Категория новости">
+  1890→                  <SelectValue />
+  1891→                </SelectTrigger>
+  1892→                <SelectContent>
+  1893→                  {NEWS_TAG_OPTIONS.map((o) => (
+  1894→                    <SelectItem key={o.value} value={o.value}>
+  1895→                      {o.label}
+  1896→                    </SelectItem>
+  1897→                  ))}
+  1898→                </SelectContent>
+  1899→              </Select>
+  1900→            </div>
+  1901→            <div className="space-y-1.5">
+  1902→              <Label htmlFor="admin-news-title">Заголовок</Label>
+  1903→              <Input
+  1904→                id="admin-news-title"
+  1905→                value={title}
+  1906→                onChange={(e) => setTitle(e.target.value)}
+  1907→                placeholder="Например: дракен — 26 побед подряд"
+  1908→                maxLength={80}
+  1909→              />
+  1910→            </div>
+  1911→            <div className="space-y-1.5">
+  1912→              <Label htmlFor="admin-news-body">Текст</Label>
+  1913→              <Textarea
+  1914→                id="admin-news-body"
+  1915→                value={body}
+  1916→                onChange={(e) => setBody(e.target.value)}
+  1917→                placeholder="Коротко о событии..."
+  1918→                rows={3}
+  1919→                maxLength={300}
+  1920→              />
+  1921→            </div>
+  1922→            <Button
+  1923→              className="bg-brand text-white hover:bg-brand-strong"
+  1924→              onClick={handleCreate}
+  1925→              disabled={creating}
+  1926→            >
+  1927→              {creating ? (
+  1928→                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+  1929→              ) : (
+  1930→                <Plus className="h-4 w-4" aria-hidden="true" />
+  1931→              )}
+  1932→              Опубликовать
+  1933→            </Button>
+  1934→          </div>
+  1935→        </div>
+  1936→      </div>
+  1937→
+  1938→      {isLoading ? (
+  1939→        <div className="space-y-2">
+  1940→          <RowSkeleton />
+  1941→          <RowSkeleton />
+  1942→        </div>
+  1943→      ) : news.length === 0 ? (
+  1944→        <EmptyState
+  1945→          icon={Newspaper}
+  1946→          title="Новостей пока нет"
+  1947→          description="Опубликуй первую новость — она сразу появится на главной странице."
+  1948→        />
+  1949→      ) : (
+  1950→        <div className="space-y-2">
+  1951→          {news.map((n) => (
+  1952→            <NewsRow key={n.id} item={n} onEdit={() => setEditing(n)} onDelete={() => handleDelete(n.id)} />
+  1953→          ))}
+  1954→        </div>
+  1955→      )}
+  1956→
+  1957→      <EditNewsDialog item={editing} onClose={() => setEditing(null)} />
+  1958→    </motion.div>
+  1959→  );
+  1960→}
+  1961→
+  1962→function NewsRow({
+  1963→  item,
+  1964→  onEdit,
+  1965→  onDelete,
+  1966→}: {
+  1967→  item: NewsCard;
+  1968→  onEdit: () => void;
+  1969→  onDelete: () => void;
+  1970→}) {
+  1971→  return (
+  1972→    <div className="flex items-start gap-3 p-3 transition-colors hover:bg-accent">
+  1973→      <div className="min-w-0 flex-1">
+  1974→        <div className="flex flex-wrap items-center gap-2">
+  1975→          <NewsTagBadge tag={item.tag} />
+  1976→          <span className="min-w-0 truncate font-display text-sm font-bold uppercase tracking-wide">
+  1977→            {item.title}
+  1978→          </span>
+  1979→        </div>
+  1980→        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+  1981→          {item.body}
+  1982→        </p>
+  1983→        <TimeAgo iso={item.createdAt} className="mt-1.5" />
+  1984→      </div>
+  1985→      <Button
+  1986→        variant="outline"
+  1987→        size="icon"
+  1988→        aria-label={`Редактировать новость ${item.title}`}
+  1989→        onClick={onEdit}
+  1990→        className="shrink-0"
+  1991→      >
+  1992→        <Pencil className="h-4 w-4" aria-hidden="true" />
+  1993→      </Button>
+  1994→      <AlertDialog>
+  1995→        <AlertDialogTrigger asChild>
+  1996→          <Button
+  1997→            variant="ghost"
+  1998→            size="icon"
+  1999→            className="shrink-0 text-loss hover:text-loss"
+  2000→            aria-label={`Удалить новость ${item.title}`}
+
+[showing lines 1-2000 of 2349; use offset=2001 with limit to continue reading]
