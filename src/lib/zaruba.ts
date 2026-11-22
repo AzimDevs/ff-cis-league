@@ -83,7 +83,19 @@ const WIDGET_DEFAULT_SIZE: Record<WidgetKey, { w: number; h: number }> = {
   anim: { w: 0, h: 0 },
 };
 
-const PLAYER_FIELDS = ["wr", "wins", "losses", "streak", "elo", "spark", "rank", "level", "hs"] as const;
+const PLAYER_FIELDS = [
+  "wr",
+  "wins",
+  "losses",
+  "matches",
+  "hsPerMatch",
+  "streak",
+  "elo",
+  "spark",
+  "rank",
+  "level",
+  "hs",
+] as const;
 
 function defaultLayoutItem(key: WidgetKey): WidgetLayoutItem {
   const size = WIDGET_DEFAULT_SIZE[key] ?? { w: 0, h: 0 };

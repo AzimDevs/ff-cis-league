@@ -22,6 +22,7 @@ import { ProfileBanner } from "@/components/shared/ProfileBanner";
 import { STREAMER_EFFECTS, streamerEffectByKey } from "@/lib/streamer-effects";
 import { PROFILE_BANNERS } from "@/lib/profile-banners";
 import { cn } from "@/lib/utils";
+import { StreamerParticles } from "@/components/shared/StreamerParticles";
 
 /**
  * Настройка профиля: эффекты карточки стримера и баннер профиля работают
@@ -76,7 +77,7 @@ function EffectsBlock() {
             Эффекты карточки
           </h3>
           <p className="text-[11px] text-muted-foreground">
-            Твои блоки в разделе «Стримеры»: свечение по контуру + иконка в углу.
+            В ленте стримеров эффект добавляет анимацию карточки и парящие голубые частицы.
           </p>
         </div>
         <span className="ml-auto inline-flex items-center gap-1 rounded border border-[#FFDD00]/50 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]">
@@ -150,6 +151,7 @@ function EffectsBlock() {
                       `fx-card--${e.key}`,
                     )}
                   >
+                    <StreamerParticles />
                     <e.icon
                       aria-hidden="true"
                       className="relative z-[1] h-5 w-5"

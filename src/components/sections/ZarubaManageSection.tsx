@@ -1470,6 +1470,8 @@ const FIELD_OPTIONS: Array<{ f: keyof WidgetPlayerFields; label: string }> = [
   { f: "wr", label: "WR" },
   { f: "wins", label: "Победы" },
   { f: "losses", label: "Поражения" },
+  { f: "matches", label: "Матчи FFCL" },
+  { f: "hsPerMatch", label: "HS за матч" },
   { f: "elo", label: "ЭЛО" },
   { f: "spark", label: "График" },
   { f: "rank", label: "Топ" },
@@ -1478,10 +1480,55 @@ const FIELD_OPTIONS: Array<{ f: keyof WidgetPlayerFields; label: string }> = [
 ];
 
 type WidgetPatch = {
+  accent?: string;
+  bg?: string;
   keys?: Record<string, Partial<WidgetLayoutItem>>;
   animGlobal?: boolean;
   animPopScore?: boolean;
 };
+
+const WIDGET_THEMES = [
+  {
+    id: "arena",
+    label: "Арена",
+    description: "Фирменный жёлтый",
+    accent: "#FFDD00",
+    bg: "#050609",
+    style: { borderRadius: 4, borderWidth: 1, bgOpacity: 0.96, glowIntensity: 0.45, anim: "default" as const },
+  },
+  {
+    id: "neon",
+    label: "Неон",
+    description: "Бирюза и свечение",
+    accent: "#00E5CF",
+    bg: "#061016",
+    style: { borderRadius: 14, borderWidth: 1, bgOpacity: 0.9, glowIntensity: 1.15, anim: "glow" as const },
+  },
+  {
+    id: "fire",
+    label: "Огонь",
+    description: "Красный турнирный",
+    accent: "#FF4B24",
+    bg: "#140806",
+    style: { borderRadius: 2, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 0.7, anim: "flash" as const },
+  },
+  {
+    id: "violet",
+    label: "Виолет",
+    description: "Фиолетовый киберспорт",
+    accent: "#B078FF",
+    bg: "#0C0618",
+    style: { borderRadius: 12, borderWidth: 1, bgOpacity: 0.92, glowIntensity: 0.9, anim: "glow" as const },
+  },
+  {
+    id: "clean",
+    label: "Минимал",
+    description: "Спокойный и строгий",
+    accent: "#E9EDF2",
+    bg: "#101216",
+    style: { borderRadius: 3, borderWidth: 1, bgOpacity: 0.98, glowIntensity: 0, anim: "fade" as const },
+  },
+] as const;
 
 function defaultWidgetCfg(): WidgetLayoutConfig {
   return {
@@ -1641,6 +1688,8 @@ function WidgetPanel({ userId }: { userId: string | null }) {
     setHasPending(false);
     if (
       !body.keys &&
+      body.accent === undefined &&
+      body.bg === undefined &&
       body.animGlobal === undefined &&
       body.animPopScore === undefined
     ) {
@@ -1660,6 +1709,8 @@ function WidgetPanel({ userId }: { userId: string | null }) {
       }
       merged.keys = keys;
     }
+    if (p.accent !== undefined) merged.accent = p.accent;
+    if (p.bg !== undefined) merged.bg = p.bg;
     if (p.animGlobal !== undefined) merged.animGlobal = p.animGlobal;
     if (p.animPopScore !== undefined) merged.animPopScore = p.animPopScore;
     pendRef.current = merged;
@@ -1691,6 +1742,39 @@ function WidgetPanel({ userId }: { userId: string | null }) {
   function setGlobal(p: { animGlobal?: boolean; animPopScore?: boolean }) {
     setCfg((c) => ({ ...c, ...p }));
     queuePatch(p, true);
+  }
+
+  function applyTheme(theme: (typeof WIDGET_THEMES)[number]) {
+    const styling: Partial<WidgetLayoutItem> = {
+      ...theme.style,
+      accent: "",
+    };
+    const keys: Record<string, Partial<WidgetLayoutItem>> = {};
+    for (const { key } of WIDGET_LIST) keys[key] = styling;
+    const enableAnimations =
+      theme.style.anim === "glow" || theme.style.anim === "flash";
+    setAccent(theme.accent);
+    setBg(theme.bg);
+    setCfg((current) => {
+      const nextKeys = { ...current.keys };
+      for (const { key } of WIDGET_LIST) {
+        nextKeys[key] = { ...nextKeys[key], ...styling };
+      }
+      return {
+        ...current,
+        ...(enableAnimations ? { animGlobal: true } : {}),
+        keys: nextKeys,
+      };
+    });
+    queuePatch(
+      {
+        accent: theme.accent,
+        bg: theme.bg,
+        keys,
+        ...(enableAnimations ? { animGlobal: true } : {}),
+      },
+      true,
+    );
   }
 
   /** Копирует размер/зум/фон/акцент/анимацию этой карточки на все остальные. */
@@ -1897,6 +1981,65 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           каждой карточки копирует размер (для всех карточек вместе — 1920×1080). Тогда отрисовка
           идёт 1:1, без растяжения и мыла. Зум карточек сделан через CSS zoom — текст остаётся
           чётким при любом увеличении.
+        </p>
+
+        <div className="space-y-2 rounded-md border border-border bg-black/40 p-3">
+          <div>
+            <Label>Готовые стили виджета</Label>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+              Выбери оформление — цвета, форма карточек и свечение применятся сразу.
+              Позиции, размеры и видимость статистики останутся твоими.
+            </p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {WIDGET_THEMES.map((theme) => {
+              const selected = accent === theme.accent && bg === theme.bg;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => applyTheme(theme)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:bg-accent/50",
+                    selected ? "border-foreground/70 bg-accent/40" : "border-border",
+                  )}
+                >
+                  <span
+                    className="flex h-8 w-10 shrink-0 items-center justify-center rounded border"
+                    style={{
+                      backgroundColor: theme.bg,
+                      borderColor: theme.accent,
+                      borderRadius: theme.style.borderRadius,
+                    }}
+                  >
+                    <span
+                      className="h-1 w-5 rounded-full"
+                      style={{
+                        backgroundColor: theme.accent,
+                        boxShadow:
+                          theme.style.glowIntensity > 0
+                            ? `0 0 8px ${theme.accent}`
+                            : "none",
+                      }}
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-semibold">{theme.label}</span>
+                    <span className="block truncate text-[10px] text-muted-foreground">
+                      {theme.description}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <p className="rounded-md border border-sky-400/20 bg-sky-400/5 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          В Free Fire нет открытого игрового API для автоматической статистики. Здесь показаны
+          данные FFCL по сыгранным и записанным зарубам: победы, поражения, ЭЛО и отмеченные
+          хэдшоты. Это не официальный профиль Free Fire; новые матчи нужно фиксировать в пульте.
         </p>
 
         {/* Цвета */}

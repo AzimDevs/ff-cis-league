@@ -33,7 +33,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
     key: "fire",
     label: "Огонь",
     description:
-      "Пламя по контуру карточки и живой огонёк в углу: рваные оранжево-красные всполохи, будто контур горит.",
+      "Пламя по контуру, голубые частицы и живой огонёк в углу.",
     icon: FaFire,
     color: "#FF5A1E",
   },
@@ -41,7 +41,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
     key: "gold",
     label: "Золото",
     description:
-      "Дорогой золотой ореол: медленный shimmer-пульс по рамке и корона в углу — стиль чемпионского тайтла.",
+      "Золотая рамка, парящие голубые частицы и корона чемпиона.",
     icon: FaCrown,
     color: "#FFD400",
   },
@@ -49,7 +49,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
     key: "neon",
     label: "Неон",
     description:
-      "Кислотный киберпанк-контур: двойная неоновая обводка бирюзового цвета с ровным пульсом и иконкой магии.",
+      "Бирюзовая неоновая рамка, голубые частицы и магический значок.",
     icon: FaMagic,
     color: "#00E5CF",
   },
@@ -57,7 +57,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
     key: "ice",
     label: "Лёд",
     description:
-      "Морозная корка: бледно-голубой иней по краям карточки и спокойное «дыхание» яркости, как frostbite-фrost.",
+      "Морозная голубая рамка, ледяные искры и спокойное дыхание яркости.",
     icon: FaSnowflake,
     color: "#58C7F4",
   },
@@ -65,7 +65,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
     key: "storm",
     label: "Шторм",
     description:
-      "Гроза: фиолетовые разряды резко вспыхивают по контуру карточки, будто рядом бьёт молния.",
+      "Фиолетовые разряды по контуру и яркие голубые частицы.",
     icon: FaBolt,
     color: "#A66BFF",
   },
@@ -73,7 +73,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
     key: "skull",
     label: "Череп",
     description:
-      "Опасный красный: угрожающий пульс багрового свечения и череп с костями в углу — для хардкорных стримеров.",
+      "Красное сердцебиение, парящие голубые частицы и череп с костями.",
     icon: FaSkullCrossbones,
     color: "#FF2735",
   },

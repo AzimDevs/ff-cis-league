@@ -241,6 +241,8 @@ export interface WidgetPlayerFields {
   wr?: boolean
   wins?: boolean
   losses?: boolean
+  matches?: boolean
+  hsPerMatch?: boolean
   streak?: boolean
   elo?: boolean
   spark?: boolean

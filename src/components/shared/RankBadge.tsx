@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Crown } from "lucide-react";
 import { BrandGlyph } from "@/components/shared/BrandGlyph";
 import { rankBadgeStyle } from "@/lib/elo";
 import { cn } from "@/lib/utils";
@@ -63,7 +64,14 @@ export function RankBadge({
       }}
     >
       {children ?? `#${r}`}
-      <BrandGlyph className={cn("shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,.4)]", s.icon)} />
+      {r === 1 ? (
+        <Crown
+          aria-hidden="true"
+          className={cn("shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,.4)]", s.icon)}
+        />
+      ) : (
+        <BrandGlyph className={cn("shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,.4)]", s.icon)} />
+      )}
     </span>
   );
 }

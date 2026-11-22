@@ -11,6 +11,7 @@ import { cn, streamerContactHref } from "@/lib/utils";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { StatTile } from "@/components/shared/StatTile";
 import { StreamerAvatar } from "@/components/shared/StreamerAvatar";
+import { StreamerParticles } from "@/components/shared/StreamerParticles";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { CardSkeleton } from "@/components/shared/Skeletons";
 import { formatSubscribers } from "@/components/shared/AnimatedNumber";
@@ -104,6 +105,8 @@ function StreamerItem({ streamer }: { streamer: StreamerCard }) {
         effect && streamer.isLive && "fx-on"
       )}
     >
+      {effect && <StreamerParticles />}
+      <div className="relative z-10 flex flex-1 flex-col">
       <div className="flex items-center gap-3">
         <StreamerAvatar
           nickname={streamer.displayName}
@@ -229,6 +232,7 @@ function StreamerItem({ streamer }: { streamer: StreamerCard }) {
             </a>
           </Button>
         )}
+      </div>
       </div>
 
       {effect && EffectIcon && (

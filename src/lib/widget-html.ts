@@ -1006,8 +1006,7 @@ export function widgetHtml(bootJson: string): string {
     card.classList.toggle("loser", fin && s.winnerGuildId !== g.id);
   }
 
-  /* Player card skeleton respects the per-widget field visibility config
-     (wr/wins/losses/streak/elo/spark/rank/level; undefined = all shown). */
+  /* Player card skeleton respects per-widget field visibility. */
   function playerSkeletonFull(key) {
     var grid = "";
     if (fieldOn(key, "wr")) {
@@ -1018,6 +1017,12 @@ export function widgetHtml(bootJson: string): string {
     }
     if (fieldOn(key, "losses")) {
       grid += '<div class="pstat"><span class="pv" id="' + key + '-losses">—</span><span class="pl">ПОРАЖ</span></div>';
+    }
+    if (fieldOn(key, "matches")) {
+      grid += '<div class="pstat"><span class="pv" id="' + key + '-matches">—</span><span class="pl">МАТЧИ FFCL</span></div>';
+    }
+    if (fieldOn(key, "hsPerMatch")) {
+      grid += '<div class="pstat"><span class="pv" id="' + key + '-hsrate">—</span><span class="pl">HS / МАТЧ</span></div>';
     }
     grid += '<div class="pstat streak" id="' + key + '-stbox"><span class="pv" id="' + key + '-st">—</span><span class="pl">СТРИК</span></div>';
     var right = "";
@@ -1064,6 +1069,12 @@ export function widgetHtml(bootJson: string): string {
     }
     if (fieldOn(key, "wins")) setNum(byId(key + "-wins"), fmt(p.wins), key);
     if (fieldOn(key, "losses")) setNum(byId(key + "-losses"), fmt(p.losses), key);
+    var matches = (Number(p.wins) || 0) + (Number(p.losses) || 0);
+    if (fieldOn(key, "matches")) setNum(byId(key + "-matches"), fmt(matches), key);
+    if (fieldOn(key, "hsPerMatch")) {
+      var hsRate = matches > 0 ? ((Number(p.headshots) || 0) / matches).toFixed(1) : "—";
+      setNum(byId(key + "-hsrate"), hsRate, key);
+    }
     var streak = Number.isFinite(p.winStreak) ? Math.max(0, p.winStreak) : 0;
     setNum(byId(key + "-st"), String(streak), key);
     var stBox = byId(key + "-stbox");

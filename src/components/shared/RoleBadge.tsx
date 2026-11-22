@@ -2,7 +2,7 @@
 
 import { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Shield, Crown, User } from "lucide-react";
+import { Crown, User } from "lucide-react";
 
 export function RoleBadge({ role, className }: { role: Role; className?: string }) {
   if (role === "ADMIN") {
@@ -22,11 +22,18 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
     return (
       <span
         className={cn(
-          "role-badge-streamer inline-flex items-center gap-1 rounded border border-[#C988F5]/50 bg-[#C988F5]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#D8A7FF]",
+          "role-badge-streamer inline-flex items-center gap-1 rounded border border-[#FF0033]/45 bg-[#111214] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white",
           className
         )}
       >
-        <Shield className="h-3 w-3" />
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 18"
+          className="h-3 w-4 shrink-0"
+        >
+          <rect x="1" y="1" width="22" height="16" rx="4" fill="#FF0033" />
+          <path d="M10 5.5v7l6-3.5-6-3.5Z" fill="white" />
+        </svg>
         Стример
       </span>
     );
