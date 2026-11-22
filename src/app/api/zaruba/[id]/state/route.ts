@@ -13,5 +13,7 @@ export async function GET(
   if (!state) {
     return NextResponse.json({ error: 'Заруба не найдена' }, { status: 404 })
   }
-  return NextResponse.json(state)
+  return NextResponse.json(state, {
+    headers: { 'Cache-Control': 'no-store, max-age=0' },
+  })
 }

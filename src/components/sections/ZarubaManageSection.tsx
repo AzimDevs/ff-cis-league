@@ -111,7 +111,7 @@ export function ZarubaManageSection() {
       <SectionHeader
         title="Управление зарубами"
         badge="Пульт"
-        subtitle="Напиши названия двух гильдий и имена игроков — карточки создадутся сами. Комната: 1 на 1 до 4 побед раундов (4:3, 4:2, 4:1, 4:0), победитель приносит гильдии очко. Первая гильдия, набравшая цель, побеждает."
+        subtitle="Напиши названия двух гильдий и имена игроков — карточки создадутся сами. Комната: 1 на 1 до 4 побед раундов (4:3, 4:2, 4:1, 4:0), победитель приносит гильдии очко. При ничьей ровно по половине цели (3:3 при цели 6) начинается этап 2 — тай-брейк победителей. Первая гильдия, набравшая цель, побеждает."
       />
 
       <AnimatePresence>
@@ -264,7 +264,8 @@ function CreateZarubaForm({
           названия. Формат фиксирует только цель: сколько очков нужно для
           победы. В комнате двое из разных гильдий играют до {ROOM_WIN_SCORE} побед
           раундов ({ROOM_WIN_SCORE}:3, {ROOM_WIN_SCORE}:2, {ROOM_WIN_SCORE}:1, {ROOM_WIN_SCORE}:0),
-          победитель приносит гильдии очко.
+          победитель приносит гильдии очко. При ничьей по половине цели — этап 2,
+          тай-брейк победителей.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -517,10 +518,16 @@ function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
   return (
     <Widget title={`Комната · этап ${z.stage}`} ariaLabel="Открытие комнаты" className="min-w-0">
       <div className="space-y-3 p-4">
-        {z.stage > 1 && (
+        {z.stage === 2 && (
           <p className="text-[12px] text-[#FFDD00]">
-            Этап {z.stage} — все игроки предыдущего этапа сыграли, счёт этапов
-            сброшен: можно ставить любые пары.
+            Ничья {z.format / 2}:{z.format / 2} — этап 2. Играют только победители
+            первого этапа: победители гильдий сходятся в кросс-матчах против
+            победителей соперника.
+          </p>
+        )}
+        {z.stage > 2 && (
+          <p className="text-[12px] text-[#FFDD00]">
+            Этап {z.stage} — тай-брейк сыгран, пары снова любые до достижения цели.
           </p>
         )}
 
@@ -796,13 +803,13 @@ function RosterPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
       }
     >
       <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
-        <RosterSide title={z.guildA.name} players={sideA} />
-        <RosterSide title={z.guildB.name} players={sideB} />
+        <RosterSide title={z.guildA.name} players={sideA} stage={z.stage} />
+        <RosterSide title={z.guildB.name} players={sideB} stage={z.stage} />
       </div>
       <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
         Игроки записываются автоматически, когда ты вводишь их имена. «Сыграл» —
         провёл комнату в текущем этапе. ×N — побед в комнатах, ТП — технические
-        поражения.
+        поражения. Один игрок — одна комната в этапе.
       </p>
     </Widget>
   );
@@ -811,9 +818,11 @@ function RosterPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
 function RosterSide({
   title,
   players,
+  stage,
 }: {
   title: string;
   players: ZarubaManageState["players"];
+  stage: number;
 }) {
   return (
     <div className="min-w-0">
@@ -836,7 +845,7 @@ function RosterSide({
               {p.nickname}
             </span>
             <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">{p.elo}</span>
-            {p.playedStage > 0 && (
+            {p.playedStage >= stage && (
               <span className="shrink-0 text-[10px] font-bold uppercase text-brand">сыграл</span>
             )}
             {p.roomsWon > 0 && (

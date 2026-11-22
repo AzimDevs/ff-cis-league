@@ -92,12 +92,12 @@ async function main() {
   const falcon = await prisma.guild.upsert({
     where: { name: 'FALCON' },
     update: {},
-    create: { name: 'FALCON', tag: 'FLC', description: 'Элитное подразделение снайперов и штурмовиков.' },
+    create: { name: 'FALCON', description: 'Элитное подразделение снайперов и штурмовиков.' },
   })
   const arctic = await prisma.guild.upsert({
     where: { name: 'ARCTIC' },
     update: {},
-    create: { name: 'ARCTIC', tag: 'ARC', description: 'Холодная голова, горячие руки. Играем тактикой.' },
+    create: { name: 'ARCTIC', description: 'Холодная голова, горячие руки. Играем тактикой.' },
   })
   const falconMembers = ['NeRo', 'SkyLorD', 'Vortex', 'PhoenixFF']
   const arcticMembers = ['KABAN', 'Mirage', 'Zed', 'Grom']

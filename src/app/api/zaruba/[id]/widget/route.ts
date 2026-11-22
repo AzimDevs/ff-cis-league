@@ -399,8 +399,32 @@ function widgetHtml(id: string): string {
     } catch (e) { /* keep last frame */ }
   }
 
+  // Real-time: poll every second through a Web Worker. Worker timers are not
+  // throttled in hidden tabs and OBS browser sources, where setInterval is
+  // slowed down to a fraction (or once a minute) — that made the widget lag
+  // behind the console. Falls back to setInterval if Workers are blocked.
+  const POLL_MS = 1000;
+  function startPolling() {
+    try {
+      const src =
+        "let t=null;onmessage=(e)=>{if(t===null&&e.data==='start'){t=setInterval(()=>postMessage(0)," +
+        POLL_MS +
+        ")}};";
+      const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+      w.onmessage = () => tick();
+      w.postMessage("start");
+      return;
+    } catch (e) {
+      setInterval(tick, POLL_MS);
+    }
+  }
+
   tick();
-  setInterval(tick, 1500);
+  startPolling();
+  // Catch up instantly when the page becomes visible again.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) tick();
+  });
 </script>
 </body>
 </html>`

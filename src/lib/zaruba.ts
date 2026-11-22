@@ -463,11 +463,27 @@ export async function openRoom(
   ]);
   if (!rosterA || !rosterB) throw new Error("Не удалось записать игроков");
 
-  if (rosterA.playedStage > 0) {
+  // playedStage stores the number of the stage the player last played in:
+  // a player is eligible for the current stage while playedStage < stage.
+  if (rosterA.playedStage >= z.stage) {
     throw new Error(`${userA.nickname} уже сыграл в этом этапе — жди следующего`);
   }
-  if (rosterB.playedStage > 0) {
+  if (rosterB.playedStage >= z.stage) {
     throw new Error(`${userB.nickname} уже сыграл в этом этапе — жди следующего`);
+  }
+  // Этап 2 — ничейный тай-брейк: играют только победители первого этапа,
+  // победители гильдий сходятся с победителями соперника (кросс-матчи).
+  if (z.stage === 2) {
+    if (rosterA.roomsWon === 0) {
+      throw new Error(
+        `${userA.nickname} не победил в первом этапе — на этапе 2 играют только победители`
+      );
+    }
+    if (rosterB.roomsWon === 0) {
+      throw new Error(
+        `${userB.nickname} не победил в первом этапе — на этапе 2 играют только победители`
+      );
+    }
   }
 
   await db.$transaction([
@@ -482,8 +498,8 @@ export async function openRoom(
         roomOpenedAt: new Date(),
       },
     }),
-    db.zarubaPlayer.update({ where: { id: rosterA.id }, data: { playedStage: { increment: 1 } } }),
-    db.zarubaPlayer.update({ where: { id: rosterB.id }, data: { playedStage: { increment: 1 } } }),
+    db.zarubaPlayer.update({ where: { id: rosterA.id }, data: { playedStage: z.stage } }),
+    db.zarubaPlayer.update({ where: { id: rosterB.id }, data: { playedStage: z.stage } }),
   ]);
 }
 
@@ -585,11 +601,27 @@ async function completeRoom(
       return;
     }
 
-    // 3. Stage advance: when every registered player has played this stage.
-    const unplayed = await tx.zarubaPlayer.count({
-      where: { zarubaId, playedStage: 0 },
-    });
-    const stageDone = unplayed === 0;
+    // 3. Stage advance.
+    //    Этап 1 -> 2: только при ничьей ровно по половине цели (3:3 при цели 6,
+    //    2:2 при цели 4...) — начинается тай-брейк победителей (кросс-матчи).
+    //    Этап 2 -> 3: тай-брейк сыгран — каждый победитель первого этапа провёл
+    //    свой кросс-матч, но цель ещё не достигнута.
+    //    Этап 3+: ротация — все записанные игроки сыграли в текущем этапе.
+    let stageDone = false;
+    if (z.stage === 1) {
+      const half = z.format / 2;
+      stageDone = newScoreA === half && newScoreB === half;
+    } else if (z.stage === 2) {
+      const pendingWinners = await tx.zarubaPlayer.count({
+        where: { zarubaId, roomsWon: { gt: 0 }, playedStage: { lt: 2 } },
+      });
+      stageDone = pendingWinners === 0;
+    } else {
+      const pending = await tx.zarubaPlayer.count({
+        where: { zarubaId, playedStage: { lt: z.stage } },
+      });
+      stageDone = pending === 0;
+    }
 
     await tx.zaruba.update({
       where: { id: zarubaId },
@@ -600,13 +632,6 @@ async function completeRoom(
         ...(stageDone ? { stage: { increment: 1 } } : {}),
       },
     });
-
-    if (stageDone) {
-      await tx.zarubaPlayer.updateMany({
-        where: { zarubaId },
-        data: { playedStage: 0 },
-      });
-    }
   });
 }
 
@@ -728,12 +753,14 @@ export async function revertLastRoom(zarubaId: string): Promise<void> {
       tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: winnerId } }),
       tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: loserId } }),
     ]);
+    // The room was the latest play of both participants: rolling it back makes
+    // them eligible for its stage again (playedStage < room.stage).
     if (winnerRow) {
       await tx.zarubaPlayer.update({
         where: { id: winnerRow.id },
         data: {
           roomsWon: Math.max(0, winnerRow.roomsWon - 1),
-          playedStage: Math.max(0, winnerRow.playedStage - 1),
+          playedStage: Math.max(0, room.stage - 1),
         },
       });
     }
@@ -742,7 +769,7 @@ export async function revertLastRoom(zarubaId: string): Promise<void> {
         where: { id: loserRow.id },
         data: {
           roomsLost: Math.max(0, loserRow.roomsLost - 1),
-          playedStage: Math.max(0, loserRow.playedStage - 1),
+          playedStage: Math.max(0, room.stage - 1),
           tpCount:
             room.tpPlayerId === loserId
               ? Math.max(0, loserRow.tpCount - 1)

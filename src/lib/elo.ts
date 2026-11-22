@@ -44,6 +44,11 @@ export function levelAccent(level: number): string {
   return LEVEL_ACCENT[l - 1]
 }
 
+/** Level pill palette: saturated tier accent + dark digits. */
+export function levelBadgeStyle(level: number): LevelBadgeStyle {
+  return { bg: levelAccent(level), text: '#101114' }
+}
+
 /**
  * Rank pill palette (place in top): bright medals keyed by place,
  * neutral dark pill beyond top-10.
