@@ -987,7 +987,7 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const style = useZarubaWidgetStyle();
   const [accent, setAccent] = useState(z.widget.accent);
   const [bg, setBg] = useState(z.widget.bg);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const [synced, setSynced] = useState({ id: z.id, accent: z.widget.accent, bg: z.widget.bg });
 
   // Re-sync local pickers when the server-side style changes (render-time reset).
@@ -1010,12 +1010,12 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     style.mutate({ zarubaId: z.id, ...next });
   }
 
-  function copy() {
+  function copy(link: string, tag: string) {
     navigator.clipboard
-      .writeText(url)
+      .writeText(link)
       .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1600);
+        setCopied(tag);
+        setTimeout(() => setCopied(null), 1600);
       })
       .catch(() => {});
   }
@@ -1070,7 +1070,7 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label>Фон виджета</Label>
+            <Label>Фон карточек</Label>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 aria-label="Цвет фона виджета"
@@ -1102,7 +1102,9 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                   />
                 ))}
               </div>
-              <span className="text-[11px] text-muted-foreground">прозрачный — для хромакея</span>
+              <span className="text-[11px] text-muted-foreground">
+                тёмный фон читается поверх игры; прозрачный — для хромакея
+              </span>
             </div>
           </div>
         </div>
@@ -1113,15 +1115,50 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
             <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate text-[12px] text-muted-foreground">{url}</span>
           </div>
-          <Button variant="outline" size="sm" onClick={copy} className="h-9 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => copy(url, "all")}
+            className="h-9 shrink-0"
+          >
             <Copy aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
-            {copied ? "Скопировано" : "Копировать"}
+            {copied === "all" ? "Скопировано" : "Всё вместе"}
           </Button>
         </div>
+
+        {/* Отдельные виджеты как независимые источники OBS */}
+        <div className="space-y-1.5">
+          <Label>Отдельные карточки — отдельные источники</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { key: "playerA", label: "Игрок 1" },
+              { key: "playerB", label: "Игрок 2" },
+              { key: "score", label: "Счёт" },
+              { key: "guildA", label: "Гильдия 1" },
+              { key: "guildB", label: "Гильдия 2" },
+              { key: "rounds", label: "Раунды" },
+              { key: "anim", label: "Анимация" },
+            ].map((w) => (
+              <Button
+                key={w.key}
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => copy(`${url}?only=${w.key}`, w.key)}
+              >
+                {copied === w.key ? "Скопировано" : w.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Вставь ссылку в OBS как «Источник — браузер»: счёт, комнаты и BOOYAH!
-          обновляются в реальном времени, а в конце зарубы экран занимает
-          DOMINATING! с золотой карточкой победителя.
+          Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и
+          анимации победы. Перетаскивай любую карточку мышью прямо в
+          предпросмотре или в OBS (режим «Взаимодействие») — позиции
+          сохраняются. Наведи курсор на источник или нажми P — панель
+          включения виджетов, R — сброс позиций. Всё обновляется в реальном
+          времени: BOOYAH! за комнату и финальное DOMINATING!
         </p>
       </div>
     </Widget>

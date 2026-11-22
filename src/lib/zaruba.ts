@@ -200,6 +200,7 @@ export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard
     level,
     winrate: winrate(user.wins, user.losses),
     wins: user.wins,
+    losses: user.losses,
     winStreak: user.winStreak,
     rank: better === 0 ? 1 : better + 1,
     hasAvatar: user.hasAvatar,

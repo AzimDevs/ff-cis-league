@@ -167,6 +167,7 @@ export interface WidgetPlayerCard {
   level: number
   winrate: number | null
   wins: number
+  losses: number
   winStreak: number
   rank: number | null
   hasAvatar: boolean
