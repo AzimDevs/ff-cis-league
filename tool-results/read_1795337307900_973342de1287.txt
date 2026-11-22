@@ -1,0 +1,1282 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useRef, useState } from "react";
+     4→import { AnimatePresence, motion } from "framer-motion";
+     5→import {
+     6→  ArrowLeft,
+     7→  Ban,
+     8→  Copy,
+     9→  ExternalLink,
+    10→  Gamepad2,
+    11→  Link2,
+    12→  Minus,
+    13→  Pencil,
+    14→  Plus,
+    15→  Radio,
+    16→  RotateCcw,
+    17→  Swords,
+    18→  Trash2,
+    19→  Trophy,
+    20→  TriangleAlert,
+    21→  Users,
+    22→  Video,
+    23→} from "lucide-react";
+    24→import { Button } from "@/components/ui/button";
+    25→import {
+    26→  Dialog,
+    27→  DialogContent,
+    28→  DialogDescription,
+    29→  DialogHeader,
+    30→  DialogTitle,
+    31→} from "@/components/ui/dialog";
+    32→import { Input } from "@/components/ui/input";
+    33→import { Label } from "@/components/ui/label";
+    34→import { Slider } from "@/components/ui/slider";
+    35→import {
+    36→  Select,
+    37→  SelectContent,
+    38→  SelectItem,
+    39→  SelectTrigger,
+    40→  SelectValue,
+    41→} from "@/components/ui/select";
+    42→import { EmptyState } from "@/components/shared/EmptyState";
+    43→import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
+    44→import { SectionHeader } from "@/components/shared/SectionHeader";
+    45→import { RowSkeleton } from "@/components/shared/Skeletons";
+    46→import { Widget } from "@/components/shared/Widget";
+    47→import {
+    48→  useCancelZaruba,
+    49→  useCreateZaruba,
+    50→  useMe,
+    51→  useToastError,
+    52→  useZarubaManage,
+    53→  useZarubaRoomAction,
+    54→  useZarubaRosterEdit,
+    55→  useZarubaStream,
+    56→  useZarubaWidgetStyle,
+    57→} from "@/hooks/use-data";
+    58→import { ROOM_WIN_SCORE, TP_REASONS, ZARUBA_FORMATS } from "@/lib/zaruba-constants";
+    59→import { cn } from "@/lib/utils";
+    60→import type {
+    61→  WidgetAnimStyle,
+    62→  WidgetLayoutConfig,
+    63→  WidgetLayoutItem,
+    64→  WidgetPlayerFields,
+    65→  ZarubaManageState,
+    66→} from "@/lib/types";
+    67→
+    68→/**
+    69→ * Пульт зарубы для стримеров и админов. Гильдии и игроки создаются
+    70→ * автоматически из имён, которые вводит стример. Комната 1-на-1 до 4 раундов,
+    71→ * счёт можно откатывать, ТП с причинами, история сыгранных комнат под пультом,
+    72→ * редактирование состава, привязка стрима и настройка OBS-виджета с финальной
+    73→ * анимацией ПОБЕДА!
+    74→ */
+    75→export function ZarubaManageSection() {
+    76→  const { data: me } = useMe();
+    77→  const isStaff = me?.role === "ADMIN" || me?.role === "STREAMER";
+    78→  const { data, isLoading } = useZarubaManage(isStaff);
+    79→  const zaruba = data?.zaruba ?? null;
+    80→
+    81→  const [celebrate, setCelebrate] = useState<{
+    82→    guild: string;
+    83→    scoreA: number;
+    84→    scoreB: number;
+    85→  } | null>(null);
+    86→  const [prevSnap, setPrevSnap] = useState<{ id: string; status: string } | null>(null);
+    87→  // "Новая заруба" is attached to the zaruba id it was clicked on, so a
+    88→  // freshly created zaruba (new id) closes the form automatically.
+    89→  const [createForId, setCreateForId] = useState<string | null>(null);
+    90→  const showCreate = Boolean(zaruba && createForId === zaruba.id);
+    91→
+    92→  // Финальная анимация ПОБЕДА! срабатывает ровно один раз — когда просматриваемая
+    93→  // заруба переключается live -> finished.
+    94→  // Derived-state adjustment during render (React-recommended pattern).
+    95→  if (zaruba) {
+    96→    const snap = { id: zaruba.id, status: zaruba.status };
+    97→    if (!prevSnap || prevSnap.id !== snap.id || prevSnap.status !== snap.status) {
+    98→      if (
+    99→        prevSnap &&
+   100→        prevSnap.id === snap.id &&
+   101→        prevSnap.status === "live" &&
+   102→        snap.status === "finished" &&
+   103→        zaruba.winnerGuildId
+   104→      ) {
+   105→        setCelebrate({
+   106→          guild:
+   107→            zaruba.winnerGuildId === zaruba.guildA.id
+   108→              ? zaruba.guildA.name
+   109→              : zaruba.guildB.name,
+   110→          scoreA: zaruba.scoreA,
+   111→          scoreB: zaruba.scoreB,
+   112→        });
+   113→      }
+   114→      setPrevSnap(snap);
+   115→    }
+   116→  }
+   117→
+   118→  if (!isStaff) {
+   119→    return (
+   120→      <div className="overflow-hidden rounded-md border border-border bg-card">
+   121→        <EmptyState
+   122→          icon={Gamepad2}
+   123→          title="Только для стримеров и админов"
+   124→          description="Управление зарубами доступно аккаунтам с ролью STREAMER или ADMIN."
+   125→          className="border-0"
+   126→        />
+   127→      </div>
+   128→    );
+   129→  }
+   130→
+   131→  return (
+   132→    <div className="space-y-3">
+   133→      <SectionHeader
+   134→        title="Управление зарубами"
+   135→        badge="Пульт"
+   136→        subtitle="Напиши названия двух гильдий и имена игроков — карточки создадутся сами. Комната: 1 на 1 до 4 побед раундов (4:3, 4:2, 4:1, 4:0), победитель приносит гильдии очко. При ничьей ровно по половине цели (3:3 при цели 6) начинается этап 2 — тай-брейк победителей. Первая гильдия, набравшая цель, побеждает."
+   137→      />
+   138→
+   139→      <AnimatePresence>
+   140→        {celebrate && (
+   141→          <DominatingOverlay
+   142→            guild={celebrate.guild}
+   143→            scoreA={celebrate.scoreA}
+   144→            scoreB={celebrate.scoreB}
+   145→            onClose={() => setCelebrate(null)}
+   146→          />
+   147→        )}
+   148→      </AnimatePresence>
+   149→
+   150→      {isLoading ? (
+   151→        <div
+   152→          className="overflow-hidden rounded-md border border-border bg-card"
+   153→          role="status"
+   154→          aria-live="polite"
+   155→        >
+   156→          <RowSkeleton />
+   157→          <RowSkeleton />
+   158→        </div>
+   159→      ) : !zaruba || showCreate ? (
+   160→        <CreateZarubaForm hasZaruba={Boolean(zaruba)} onBack={() => setCreateForId(null)} />
+   161→      ) : (
+   162→        <ZarubaConsole zaruba={zaruba} onNewZaruba={() => setCreateForId(zaruba.id)} />
+   163→      )}
+   164→    </div>
+   165→  );
+   166→}
+   167→
+   168→/* ---------------- DOMINATING! финал ---------------- */
+   169→
+   170→function DominatingOverlay({
+   171→  guild,
+   172→  scoreA,
+   173→  scoreB,
+   174→  onClose,
+   175→}: {
+   176→  guild: string;
+   177→  scoreA: number;
+   178→  scoreB: number;
+   179→  onClose: () => void;
+   180→}) {
+   181→  useEffect(() => {
+   182→    const onKey = (e: KeyboardEvent) => {
+   183→      if (e.key === "Escape") onClose();
+   184→    };
+   185→    window.addEventListener("keydown", onKey);
+   186→    return () => window.removeEventListener("keydown", onKey);
+   187→  }, [onClose]);
+   188→
+   189→  return (
+   190→    <motion.div
+   191→      key="dominating"
+   192→      initial={{ opacity: 0 }}
+   193→      animate={{ opacity: 1 }}
+   194→      exit={{ opacity: 0 }}
+   195→      transition={{ duration: 0.25 }}
+   196→      onClick={onClose}
+   197→      role="button"
+   198→      tabIndex={0}
+   199→      aria-label={`Победа гильдии ${guild}. Нажми, чтобы закрыть`}
+   200→      onKeyDown={(e) => e.key === "Enter" && onClose()}
+   201→      className="fixed inset-0 z-[80] flex cursor-pointer flex-col items-center justify-center bg-black/95 px-4 text-center"
+   202→    >
+   203→      <motion.div
+   204→        initial={{ scale: 2.6, rotate: -7, opacity: 0, filter: "blur(14px)" }}
+   205→        animate={{ scale: 1, rotate: 0, opacity: 1, filter: "blur(0px)" }}
+   206→        transition={{ duration: 0.55, ease: [0.16, 1.2, 0.3, 1] }}
+   207→      >
+   208→        <span className="bg-gradient-to-b from-[#FFF3B0] via-[#FFD700] to-[#FF8A00] bg-clip-text font-display text-6xl font-black tracking-tight text-transparent drop-shadow-[0_0_34px_rgba(255,215,0,0.45)] sm:text-7xl md:text-8xl">
+   209→          ПОБЕДА!
+   210→        </span>
+   211→      </motion.div>
+   212→      <motion.div
+   213→        initial={{ opacity: 0, y: 14 }}
+   214→        animate={{ opacity: 1, y: 0 }}
+   215→        transition={{ delay: 0.35, duration: 0.4 }}
+   216→        className="mt-6 flex items-center gap-3 font-display text-xl font-bold uppercase tracking-widest text-[#FFD700] sm:text-2xl"
+   217→      >
+   218→        <Trophy aria-hidden="true" className="h-6 w-6" />
+   219→        {guild}
+   220→      </motion.div>
+   221→      <motion.div
+   222→        initial={{ opacity: 0, y: 10 }}
+   223→        animate={{ opacity: 1, y: 0 }}
+   224→        transition={{ delay: 0.5, duration: 0.4 }}
+   225→        className="mt-2 font-display text-base font-bold tabular-nums text-muted-foreground"
+   226→      >
+   227→        {scoreA} : {scoreB} · финал
+   228→      </motion.div>
+   229→      <motion.span
+   230→        initial={{ opacity: 0 }}
+   231→        animate={{ opacity: 1 }}
+   232→        transition={{ delay: 1 }}
+   233→        className="mt-10 text-[11px] font-semibold uppercase tracking-[0.3em] text-muted-foreground/60"
+   234→      >
+   235→        нажми, чтобы закрыть
+   236→      </motion.span>
+   237→    </motion.div>
+   238→  );
+   239→}
+   240→
+   241→/* ---------------- Создание зарубы ---------------- */
+   242→
+   243→function CreateZarubaForm({
+   244→  hasZaruba,
+   245→  onBack,
+   246→}: {
+   247→  hasZaruba: boolean;
+   248→  onBack: () => void;
+   249→}) {
+   250→  const create = useCreateZaruba();
+   251→  const toastError = useToastError();
+   252→
+   253→  const [guildAName, setGuildAName] = useState("");
+   254→  const [guildBName, setGuildBName] = useState("");
+   255→  const [format, setFormat] = useState("6");
+   256→
+   257→  const same =
+   258→    Boolean(guildAName.trim()) &&
+   259→    guildAName.trim().toLowerCase() === guildBName.trim().toLowerCase();
+   260→  const ready = Boolean(guildAName.trim() && guildBName.trim() && !same);
+   261→
+   262→  function submit() {
+   263→    if (!ready) return;
+   264→    create.mutate(
+   265→      { guildAName: guildAName.trim(), guildBName: guildBName.trim(), format: Number(format) },
+   266→      { onError: (e) => toastError(e, "Не удалось создать зарубу") },
+   267→    );
+   268→  }
+   269→
+   270→  return (
+   271→    <Widget title="Новая заруба" ariaLabel="Создание зарубы" className="min-w-0">
+   272→      <div className="space-y-4 p-4">
+   273→        {hasZaruba && (
+   274→          <button
+   275→            type="button"
+   276→            onClick={onBack}
+   277→            className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+   278→          >
+   279→            <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+   280→            К пульту предыдущей зарубы
+   281→          </button>
+   282→        )}
+   283→
+   284→        <p className="text-[12px] leading-relaxed text-muted-foreground">
+   285→          Гильдии создаются автоматически и остаются в базе — просто напиши их
+   286→          названия. Формат фиксирует только цель: сколько очков нужно для
+   287→          победы. В комнате двое из разных гильдий играют до {ROOM_WIN_SCORE} побед
+   288→          раундов ({ROOM_WIN_SCORE}:3, {ROOM_WIN_SCORE}:2, {ROOM_WIN_SCORE}:1, {ROOM_WIN_SCORE}:0),
+   289→          победитель приносит гильдии очко. При ничьей по половине цели — этап 2,
+   290→          тай-брейк победителей.
+   291→        </p>
+   292→
+   293→        <div className="grid gap-3 sm:grid-cols-3">
+   294→          <div className="space-y-1.5">
+   295→            <Label htmlFor="zaruba-guild-a">Гильдия 1</Label>
+   296→            <Input
+   297→              id="zaruba-guild-a"
+   298→              value={guildAName}
+   299→              onChange={(e) => setGuildAName(e.target.value)}
+   300→              placeholder="Введите название гильдии 1"
+   301→              maxLength={32}
+   302→              autoComplete="off"
+   303→              className="h-10"
+   304→            />
+   305→          </div>
+   306→
+   307→          <div className="space-y-1.5">
+   308→            <Label htmlFor="zaruba-guild-b">Гильдия 2</Label>
+   309→            <Input
+   310→              id="zaruba-guild-b"
+   311→              value={guildBName}
+   312→              onChange={(e) => setGuildBName(e.target.value)}
+   313→              placeholder="Введите название гильдии 2"
+   314→              maxLength={32}
+   315→              autoComplete="off"
+   316→              className="h-10"
+   317→            />
+   318→          </div>
+   319→
+   320→          <div className="space-y-1.5">
+   321→            <Label htmlFor="zaruba-format">Формат — цель</Label>
+   322→            <Select value={format} onValueChange={setFormat}>
+   323→              <SelectTrigger id="zaruba-format" aria-label="Формат зарубы">
+   324→                <SelectValue />
+   325→              </SelectTrigger>
+   326→              <SelectContent>
+   327→                {ZARUBA_FORMATS.map((f) => (
+   328→                  <SelectItem key={f} value={String(f)}>
+   329→                    {f} на {f} — цель {f} очков
+   330→                  </SelectItem>
+   331→                ))}
+   332→              </SelectContent>
+   333→            </Select>
+   334→          </div>
+   335→        </div>
+   336→
+   337→        {same && <p className="text-xs text-loss">Гильдии должны быть разными</p>}
+   338→
+   339→        <Button
+   340→          onClick={submit}
+   341→          disabled={!ready || create.isPending}
+   342→          className="h-11 w-full font-display text-base font-bold uppercase tracking-wider"
+   343→        >
+   344→          <Swords aria-hidden="true" className="mr-2 h-4 w-4" />
+   345→          {create.isPending ? "Создаём..." : "Создать зарубу"}
+   346→        </Button>
+   347→      </div>
+   348→    </Widget>
+   349→  );
+   350→}
+   351→
+   352→/* ---------------- Пульт живой зарубы ---------------- */
+   353→
+   354→function ZarubaConsole({
+   355→  zaruba: z,
+   356→  onNewZaruba,
+   357→}: {
+   358→  zaruba: ZarubaManageState;
+   359→  onNewZaruba: () => void;
+   360→}) {
+   361→  const cancel = useCancelZaruba();
+   362→  const toastError = useToastError();
+   363→  const [confirmCancel, setConfirmCancel] = useState(false);
+   364→  const finished = z.status === "finished";
+   365→  const winnerName = z.winnerGuildId
+   366→    ? z.winnerGuildId === z.guildA.id
+   367→      ? z.guildA.name
+   368→      : z.guildB.name
+   369→    : null;
+   370→
+   371→  return (
+   372→    <div className="space-y-3">
+   373→      {/* Табло */}
+   374→      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-md border border-border bg-card p-4">
+   375→        <div className="min-w-0 text-left">
+   376→          <div
+   377→            className={cn(
+   378→              "truncate font-display text-lg font-bold uppercase tracking-wide sm:text-xl",
+   379→              finished && z.winnerGuildId && (z.winnerGuildId === z.guildA.id ? "text-win" : "text-loss"),
+   380→            )}
+   381→          >
+   382→            {z.guildA.name}
+   383→          </div>
+   384→          <div className="mt-0.5 text-[11px] text-muted-foreground">
+   385→            WR {z.guildA.winrate ?? "—"}% · ЭЛО {z.guildA.avgElo} · Серия {z.guildA.streak}
+   386→          </div>
+   387→        </div>
+   388→        <div className="flex flex-col items-center px-2">
+   389→          <div className="flex items-center gap-2 font-display text-3xl font-bold tabular-nums sm:text-4xl">
+   390→            <span>{z.scoreA}</span>
+   391→            <span className="text-border-strong">:</span>
+   392→            <span>{z.scoreB}</span>
+   393→          </div>
+   394→          <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+   395→            цель {z.format} · этап {z.stage}
+   396→          </span>
+   397→        </div>
+   398→        <div className="min-w-0 text-right">
+   399→          <div
+   400→            className={cn(
+   401→              "truncate font-display text-lg font-bold uppercase tracking-wide sm:text-xl",
+   402→              finished && z.winnerGuildId && (z.winnerGuildId === z.guildB.id ? "text-win" : "text-loss"),
+   403→            )}
+   404→          >
+   405→            {z.guildB.name}
+   406→          </div>
+   407→          <div className="mt-0.5 text-[11px] text-muted-foreground">
+   408→            WR {z.guildB.winrate ?? "—"}% · ЭЛО {z.guildB.avgElo} · Серия {z.guildB.streak}
+   409→          </div>
+   410→        </div>
+   411→      </div>
+   412→
+   413→      {finished ? (
+   414→        <FinishedBanner
+   415→          winnerName={winnerName}
+   416→          scoreA={z.scoreA}
+   417→          scoreB={z.scoreB}
+   418→          onNewZaruba={onNewZaruba}
+   419→        />
+   420→      ) : (
+   421→        <RoomPanel zaruba={z} />
+   422→      )}
+   423→
+   424→      {/* Сыгранные комнаты — прямо под пультом, чтобы подсмотреть имена */}
+   425→      <RoomsHistory zaruba={z} />
+   426→
+   427→      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)] xl:items-start">
+   428→        <RosterPanel zaruba={z} />
+   429→        <div className="flex min-w-0 flex-col gap-3">
+   430→          <WidgetPanel zaruba={z} />
+   431→          <StreamPanel zaruba={z} />
+   432→        </div>
+   433→      </div>
+   434→
+   435→      {/* Отмена */}
+   436→      {!finished && (
+   437→        <div className="rounded-md border border-border bg-card p-4">
+   438→          {confirmCancel ? (
+   439→            <div className="flex flex-wrap items-center gap-3">
+   440→              <TriangleAlert aria-hidden="true" className="h-4 w-4 text-loss" />
+   441→              <span className="text-[13px] text-muted-foreground">
+   442→                Отменить зарубу без победителя? Комнаты и ЭЛО игроков останутся в истории.
+   443→              </span>
+   444→              <div className="ml-auto flex gap-2">
+   445→                <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(false)}>
+   446→                  Нет
+   447→                </Button>
+   448→                <Button
+   449→                  variant="outline"
+   450→                  size="sm"
+   451→                  className="border-loss/50 text-loss hover:bg-loss/10"
+   452→                  disabled={cancel.isPending}
+   453→                  onClick={() =>
+   454→                    cancel.mutate(z.id, {
+   455→                      onError: (e) => toastError(e, "Не удалось отменить"),
+   456→                      onSuccess: () => setConfirmCancel(false),
+   457→                    })
+   458→                  }
+   459→                >
+   460→                  Да, отменить
+   461→                </Button>
+   462→              </div>
+   463→            </div>
+   464→          ) : (
+   465→            <button
+   466→              type="button"
+   467→              onClick={() => setConfirmCancel(true)}
+   468→              className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-loss"
+   469→            >
+   470→              <Ban aria-hidden="true" className="h-3.5 w-3.5" />
+   471→              Отменить зарубу
+   472→            </button>
+   473→          )}
+   474→        </div>
+   475→      )}
+   476→    </div>
+   477→  );
+   478→}
+   479→
+   480→function FinishedBanner({
+   481→  winnerName,
+   482→  scoreA,
+   483→  scoreB,
+   484→  onNewZaruba,
+   485→}: {
+   486→  winnerName: string | null;
+   487→  scoreA: number;
+   488→  scoreB: number;
+   489→  onNewZaruba: () => void;
+   490→}) {
+   491→  return (
+   492→    <div className="flex flex-wrap items-center gap-3 rounded-md border border-[#FFD700]/40 bg-[#FFD700]/5 p-4">
+   493→      <Trophy aria-hidden="true" className="h-6 w-6 shrink-0 text-[#FFD700]" />
+   494→      <div className="min-w-0 flex-1">
+   495→        <div className="font-display text-lg font-bold uppercase tracking-wide text-[#FFD700]">
+   496→          {winnerName ? `ПОБЕДА! Забирает — ${winnerName}` : "Заруба отменена без победителя"}
+   497→        </div>
+   498→        <div className="text-[12px] text-muted-foreground">
+   499→          Финальный счёт: {scoreA} : {scoreB}. Результат уже в истории заруб.
+   500→        </div>
+   501→      </div>
+   502→      <Button onClick={onNewZaruba} className="h-10 shrink-0 font-display text-[13px] font-bold uppercase tracking-wider">
+   503→        <Swords aria-hidden="true" className="mr-2 h-4 w-4" />
+   504→        Новая заруба
+   505→      </Button>
+   506→    </div>
+   507→  );
+   508→}
+   509→
+   510→/* ---------------- Комната: пары, раунды, ТП ---------------- */
+   511→
+   512→function RoomPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
+   513→  return z.room.open ? <OpenRoom zaruba={z} /> : <PickPlayers zaruba={z} />;
+   514→}
+   515→
+   516→function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
+   517→  const action = useZarubaRoomAction();
+   518→  const toastError = useToastError();
+   519→  const [nameA, setNameA] = useState("");
+   520→  const [nameB, setNameB] = useState("");
+   521→
+   522→  const ready = Boolean(nameA.trim() && nameB.trim());
+   523→
+   524→  function openRoom() {
+   525→    if (!ready) return;
+   526→    action.mutate(
+   527→      {
+   528→        zarubaId: z.id,
+   529→        action: "open",
+   530→        playerANickname: nameA.trim(),
+   531→        playerBNickname: nameB.trim(),
+   532→      },
+   533→      {
+   534→        onError: (e) => toastError(e, "Не удалось открыть комнату"),
+   535→        onSuccess: () => {
+   536→          setNameA("");
+   537→          setNameB("");
+   538→        },
+   539→      },
+   540→    );
+   541→  }
+   542→
+   543→  return (
+   544→    <Widget title={`Комната · этап ${z.stage}`} ariaLabel="Открытие комнаты" className="min-w-0">
+   545→      <div className="space-y-3 p-4">
+   546→        {z.stage === 2 && (
+   547→          <p className="text-[12px] text-[#FFDD00]">
+   548→            Ничья {z.format / 2}:{z.format / 2} — этап 2. Играют только победители
+   549→            первого этапа: победители гильдий сходятся в кросс-матчах против
+   550→            победителей соперника.
+   551→          </p>
+   552→        )}
+   553→        {z.stage > 2 && (
+   554→          <p className="text-[12px] text-[#FFDD00]">
+   555→            Этап {z.stage} — тай-брейк сыгран, пары снова любые до достижения цели.
+   556→          </p>
+   557→        )}
+   558→
+   559→        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+   560→          <div className="space-y-1.5">
+   561→            <Label htmlFor="room-player-a">Игрок — {z.guildA.name}</Label>
+   562→            <Input
+   563→              id="room-player-a"
+   564→              value={nameA}
+   565→              onChange={(e) => setNameA(e.target.value)}
+   566→              placeholder="Введите имя игрока"
+   567→              maxLength={24}
+   568→              autoComplete="off"
+   569→              onKeyDown={(e) => e.key === "Enter" && ready && openRoom()}
+   570→              className="h-10"
+   571→            />
+   572→          </div>
+   573→          <div className="space-y-1.5">
+   574→            <Label htmlFor="room-player-b">Игрок — {z.guildB.name}</Label>
+   575→            <Input
+   576→              id="room-player-b"
+   577→              value={nameB}
+   578→              onChange={(e) => setNameB(e.target.value)}
+   579→              placeholder="Введите имя игрока"
+   580→              maxLength={24}
+   581→              autoComplete="off"
+   582→              onKeyDown={(e) => e.key === "Enter" && ready && openRoom()}
+   583→              className="h-10"
+   584→            />
+   585→          </div>
+   586→        </div>
+   587→
+   588→        <Button
+   589→          onClick={openRoom}
+   590→          disabled={!ready || action.isPending}
+   591→          className="h-11 w-full font-display text-base font-bold uppercase tracking-wider"
+   592→        >
+   593→          <Radio aria-hidden="true" className="mr-2 h-4 w-4" />
+   594→          {action.isPending ? "Открываем..." : "Открыть комнату"}
+   595→        </Button>
+   596→
+   597→        <p className="text-[11px] leading-relaxed text-muted-foreground">
+   598→          Карточки создаются автоматически: если игрока ещё нет на платформе,
+   599→          появится новая карточка с нулевой статистикой. Один игрок — одна
+   600→          комната в этапе; сыгранные пары можно подсмотреть в списке ниже.
+   601→        </p>
+   602→      </div>
+   603→    </Widget>
+   604→  );
+   605→}
+   606→
+   607→function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
+   608→  const action = useZarubaRoomAction();
+   609→  const toastError = useToastError();
+   610→
+   611→  const [tpPlayerId, setTpPlayerId] = useState("");
+   612→  const [tpReason, setTpReason] = useState<string>(TP_REASONS[0]);
+   613→  const [tpPoints, setTpPoints] = useState<1 | 2>(1);
+   614→  const [customReason, setCustomReason] = useState("");
+   615→  const [initializedFor, setInitializedFor] = useState<string | null>(null);
+   616→
+   617→  const a = z.room.playerA;
+   618→  const b = z.room.playerB;
+   619→
+   620→  // Reset the TP panel whenever the open room changes (render-time reset).
+   621→  const roomKey = `${a?.id ?? ""}|${b?.id ?? ""}`;
+   622→  if (initializedFor !== roomKey) {
+   623→    setInitializedFor(roomKey);
+   624→    setTpPlayerId(a?.id ?? "");
+   625→    setTpReason(TP_REASONS[0]);
+   626→    setTpPoints(1);
+   627→    setCustomReason("");
+   628→  }
+   629→
+   630→  if (!a || !b) return null;
+   631→
+   632→  const custom = tpReason === "__custom__";
+   633→  const tpReasonText = custom ? customReason.trim() : tpReason;
+   634→  const tpReady = Boolean(tpPlayerId && tpReasonText);
+   635→
+   636→  function round(side: "A" | "B", delta: 1 | -1) {
+   637→    action.mutate(
+   638→      { zarubaId: z.id, action: "round", side, delta },
+   639→      { onError: (e) => toastError(e, delta === 1 ? "Раунд не засчитан" : "Откат не сработал") },
+   640→    );
+   641→  }
+   642→
+   643→  function giveTp() {
+   644→    if (!tpPlayerId || !tpReasonText) return;
+   645→    action.mutate(
+   646→      { zarubaId: z.id, action: "tp", playerId: tpPlayerId, reason: tpReasonText, points: tpPoints },
+   647→      { onError: (e) => toastError(e, "ТП не выдано") },
+   648→    );
+   649→  }
+   650→
+   651→  return (
+   652→    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-stretch">
+   653→      {/* Счёт комнаты с откатом */}
+   654→      <Widget title="Комната · раунды" ariaLabel="Счёт комнаты" className="min-w-0">
+   655→        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-4">
+   656→          <div className="flex min-w-0 items-center gap-2">
+   657→            <PlayerAvatar
+   658→              nickname={a.nickname}
+   659→              size="sm"
+   660→              playerId={a.id}
+   661→              hasAvatar={a.hasAvatar}
+   662→              version={a.avatarVersion}
+   663→            />
+   664→            <div className="min-w-0">
+   665→              <div className="truncate font-display text-sm font-bold uppercase">{a.nickname}</div>
+   666→              <div className="text-[10px] text-muted-foreground">
+   667→                {a.elo} ЭЛО · Серия {a.winStreak}
+   668→              </div>
+   669→            </div>
+   670→          </div>
+   671→          <div className="flex flex-col items-center">
+   672→            <div className="flex items-center gap-2 font-display text-3xl font-bold tabular-nums">
+   673→              <span>{z.room.scoreA}</span>
+   674→              <span className="text-border-strong">:</span>
+   675→              <span>{z.room.scoreB}</span>
+   676→            </div>
+   677→            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+   678→              до {ROOM_WIN_SCORE}
+   679→            </span>
+   680→          </div>
+   681→          <div className="flex min-w-0 items-center justify-end gap-2">
+   682→            <div className="min-w-0 text-right">
+   683→              <div className="truncate font-display text-sm font-bold uppercase">{b.nickname}</div>
+   684→              <div className="text-[10px] text-muted-foreground">
+   685→                {b.elo} ЭЛО · Серия {b.winStreak}
+   686→              </div>
+   687→            </div>
+   688→            <PlayerAvatar
+   689→              nickname={b.nickname}
+   690→              size="sm"
+   691→              playerId={b.id}
+   692→              hasAvatar={b.hasAvatar}
+   693→              version={b.avatarVersion}
+   694→            />
+   695→          </div>
+   696→        </div>
+   697→        <div className="grid grid-cols-1 gap-2 px-4 pb-4 sm:grid-cols-2">
+   698→          {([["A", a.nickname], ["B", b.nickname]] as const).map(([side, nick]) => (
+   699→            <div key={side} className="flex items-center gap-2">
+   700→              <Button
+   701→                onClick={() => round(side, 1)}
+   702→                disabled={action.isPending}
+   703→                variant={side === "A" ? "default" : "outline"}
+   704→                className="h-12 min-w-0 flex-1 font-display text-sm font-bold uppercase tracking-wider"
+   705→              >
+   706→                <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
+   707→                Раунд — {nick}
+   708→              </Button>
+   709→              <Button
+   710→                onClick={() => round(side, -1)}
+   711→                disabled={action.isPending || (side === "A" ? z.room.scoreA : z.room.scoreB) <= 0}
+   712→                variant="outline"
+   713→                size="icon"
+   714→                className="h-12 w-12 shrink-0"
+   715→                aria-label={`Откатить раунд — ${nick}`}
+   716→                title={`Откатить раунд — ${nick}`}
+   717→              >
+   718→                <Minus aria-hidden="true" className="h-4 w-4" />
+   719→              </Button>
+   720→            </div>
+   721→          ))}
+   722→        </div>
+   723→      </Widget>
+   724→
+   725→      {/* Панель ТП */}
+   726→      <Widget title="ТП · техническое поражение" ariaLabel="Панель ТП" className="min-w-0">
+   727→        <div className="space-y-3 p-4">
+   728→          <div className="grid grid-cols-2 gap-2">
+   729→            {[a, b].map((p) => (
+   730→              <button
+   731→                key={p.id}
+   732→                type="button"
+   733→                onClick={() => setTpPlayerId(p.id)}
+   734→                aria-pressed={tpPlayerId === p.id}
+   735→                className={cn(
+   736→                  "min-h-11 truncate rounded-md border px-2 py-2 text-[12px] font-bold uppercase tracking-wide transition-colors",
+   737→                  tpPlayerId === p.id
+   738→                    ? "border-[#FFDD00] bg-[#FFDD00]/10 text-[#FFDD00]"
+   739→                    : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
+   740→                )}
+   741→              >
+   742→                {p.nickname}
+   743→              </button>
+   744→            ))}
+   745→          </div>
+   746→
+   747→          <div className="flex items-center gap-2">
+   748→            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+   749→              Штраф:
+   750→            </span>
+   751→            {([1, 2] as const).map((p) => (
+   752→              <button
+   753→                key={p}
+   754→                type="button"
+   755→                onClick={() => setTpPoints(p)}
+   756→                aria-pressed={tpPoints === p}
+   757→                className={cn(
+   758→                  "h-8 rounded-md border px-2.5 text-[11px] font-bold transition-colors",
+   759→                  tpPoints === p
+   760→                    ? "border-[#FFDD00] bg-[#FFDD00]/10 text-[#FFDD00]"
+   761→                    : "border-border text-muted-foreground hover:text-foreground",
+   762→                )}
+   763→              >
+   764→                +{p} раунд{p === 2 ? "а" : ""}
+   765→              </button>
+   766→            ))}
+   767→          </div>
+   768→
+   769→          <div className="space-y-1.5">
+   770→            <Label htmlFor="tp-reason">Причина</Label>
+   771→            <Select value={tpReason} onValueChange={setTpReason}>
+   772→              <SelectTrigger id="tp-reason" aria-label="Причина ТП">
+   773→                <SelectValue />
+   774→              </SelectTrigger>
+   775→              <SelectContent className="max-h-60">
+   776→                {TP_REASONS.map((r) => (
+   777→                  <SelectItem key={r} value={r}>
+   778→                    {r}
+   779→                  </SelectItem>
+   780→                ))}
+   781→                <SelectItem value="__custom__">Ввести свой вариант</SelectItem>
+   782→              </SelectContent>
+   783→            </Select>
+   784→            {custom && (
+   785→              <Input
+   786→                value={customReason}
+   787→                onChange={(e) => setCustomReason(e.target.value)}
+   788→                placeholder="Своя формулировка причины"
+   789→                maxLength={120}
+   790→                className="mt-1.5"
+   791→              />
+   792→            )}
+   793→          </div>
+   794→
+   795→          <Button
+   796→            onClick={giveTp}
+   797→            disabled={!tpReady || action.isPending}
+   798→            className="h-11 w-full bg-[#FFDD00] font-display text-sm font-bold uppercase tracking-wider text-black hover:bg-[#FFDD00]/85"
+   799→          >
+   800→            Дать ТП
+   801→          </Button>
+   802→          <p className="text-[11px] leading-relaxed text-muted-foreground">
+   803→            ТП завершает комнату: противнику +1 или +2 раунда (0:1 / 0:2),
+   804→            результат помечается жёлтым с причиной в истории.
+   805→          </p>
+   806→        </div>
+   807→      </Widget>
+   808→    </div>
+   809→  );
+   810→}
+   811→
+   812→/* ---------------- Участники ---------------- */
+   813→
+   814→function RosterPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
+   815→  const [editSide, setEditSide] = useState<"A" | "B" | null>(null);
+   816→  const sideA = z.players.filter((p) => p.side === "A");
+   817→  const sideB = z.players.filter((p) => p.side === "B");
+   818→
+   819→  return (
+   820→    <Widget
+   821→      title="Участники"
+   822→      ariaLabel="Участники зарубы"
+   823→      className="min-w-0"
+   824→      action={
+   825→        <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+   826→          <Users aria-hidden="true" className="h-3 w-3" />
+   827→          {z.players.length}
+   828→        </span>
+   829→      }
+   830→    >
+   831→      <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
+   832→        <RosterSide
+   833→          title={z.guildA.name}
+   834→          players={sideA}
+   835→          stage={z.stage}
+   836→          onEdit={() => setEditSide("A")}
+   837→        />
+   838→        <RosterSide
+   839→          title={z.guildB.name}
+   840→          players={sideB}
+   841→          stage={z.stage}
+   842→          onEdit={() => setEditSide("B")}
+   843→        />
+   844→      </div>
+   845→      <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+   846→        Игроки записываются автоматически, когда ты вводишь их имена. Нажми на
+   847→        название гильдии — можно исправить ник игрока или убрать его из состава.
+   848→        «Сыграл» — провёл комнату в текущем этапе. ×N — побед в комнатах, ТП —
+   849→        технические поражения. Один игрок — одна комната в этапе.
+   850→      </p>
+   851→
+   852→      {editSide && (
+   853→        <RosterEditor
+   854→          zaruba={z}
+   855→          side={editSide}
+   856→          open
+   857→          onClose={() => setEditSide(null)}
+   858→        />
+   859→      )}
+   860→    </Widget>
+   861→  );
+   862→}
+   863→
+   864→function RosterSide({
+   865→  title,
+   866→  players,
+   867→  stage,
+   868→  onEdit,
+   869→}: {
+   870→  title: string;
+   871→  players: ZarubaManageState["players"];
+   872→  stage: number;
+   873→  onEdit: () => void;
+   874→}) {
+   875→  return (
+   876→    <div className="min-w-0">
+   877→      <button
+   878→        type="button"
+   879→        onClick={onEdit}
+   880→        aria-label={`Редактировать состав: ${title}`}
+   881→        className="group mb-2 flex w-full items-center gap-1.5 text-left"
+   882→      >
+   883→        <span className="min-w-0 truncate font-display text-[12px] font-bold uppercase tracking-wider text-muted-foreground transition-colors group-hover:text-foreground">
+   884→          {title}
+   885→        </span>
+   886→        <Pencil
+   887→          aria-hidden="true"
+   888→          className="h-3 w-3 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground"
+   889→        />
+   890→      </button>
+   891→      <div
+   892→        className="max-h-72 space-y-1 overflow-y-auto pr-1"
+   893→        style={{ scrollbarWidth: "thin" }}
+   894→      >
+   895→        {players.length === 0 && (
+   896→          <p className="text-[11px] text-muted-foreground/70">Ещё никого — открой первую комнату.</p>
+   897→        )}
+   898→        {players.map((p) => (
+   899→          <div
+   900→            key={p.id}
+   901→            className="flex items-center gap-2 rounded border border-border px-2 py-1.5 text-[12px]"
+   902→          >
+   903→            <span className="min-w-0 flex-1 truncate font-semibold text-foreground">
+   904→              {p.nickname}
+   905→            </span>
+   906→            <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">{p.elo}</span>
+   907→            {p.playedStage >= stage && (
+   908→              <span className="shrink-0 text-[10px] font-bold uppercase text-brand">сыграл</span>
+   909→            )}
+   910→            {p.roomsWon > 0 && (
+   911→              <span className="shrink-0 text-[10px] font-bold tabular-nums text-win">×{p.roomsWon}</span>
+   912→            )}
+   913→            {p.tpCount > 0 && (
+   914→              <span
+   915→                className="shrink-0 text-[10px] font-bold uppercase text-[#FFDD00]"
+   916→                title="Технические поражения"
+   917→              >
+   918→                ТП{p.tpCount}
+   919→              </span>
+   920→            )}
+   921→          </div>
+   922→        ))}
+   923→      </div>
+   924→    </div>
+   925→  );
+   926→}
+   927→
+   928→/* ---------------- Редактор состава ---------------- */
+   929→
+   930→function RosterEditor({
+   931→  zaruba: z,
+   932→  side,
+   933→  open,
+   934→  onClose,
+   935→}: {
+   936→  zaruba: ZarubaManageState;
+   937→  side: "A" | "B";
+   938→  open: boolean;
+   939→  onClose: () => void;
+   940→}) {
+   941→  const edit = useZarubaRosterEdit();
+   942→  const toastError = useToastError();
+   943→  // Only the *edited* values live in state; anything else falls back to the
+   944→  // server nickname. Cleared with a render-time reset when the dialog opens.
+   945→  const [overrides, setOverrides] = useState<Record<string, string>>({});
+   946→  const [armedId, setArmedId] = useState<string | null>(null);
+   947→  const [syncedOpen, setSyncedOpen] = useState(false);
+   948→
+   949→  if (syncedOpen !== open) {
+   950→    setSyncedOpen(open);
+   951→    if (open) setOverrides({});
+   952→  }
+   953→
+   954→  const players = z.players.filter((p) => p.side === side);
+   955→  const guildName = side === "A" ? z.guildA.name : z.guildB.name;
+   956→
+   957→  // Auto-disarm the delete button after a moment.
+   958→  useEffect(() => {
+   959→    if (!armedId) return;
+   960→    const t = setTimeout(() => setArmedId(null), 2500);
+   961→    return () => clearTimeout(t);
+   962→  }, [armedId]);
+   963→
+   964→  function save(p: ZarubaManageState["players"][number]) {
+   965→    const name = (overrides[p.id] ?? p.nickname).trim();
+   966→    if (name === p.nickname || name.length < 2) return;
+   967→    edit.mutate(
+   968→      { zarubaId: z.id, playerId: p.id, nickname: name },
+   969→      { onError: (e) => toastError(e, "Не удалось переименовать") },
+   970→    );
+   971→  }
+   972→
+   973→  function remove(p: ZarubaManageState["players"][number]) {
+   974→    edit.mutate(
+   975→      { zarubaId: z.id, playerId: p.id, remove: true },
+   976→      {
+   977→        onError: (e) => toastError(e, "Не удалось убрать игрока"),
+   978→        onSuccess: () => setArmedId(null),
+   979→      },
+   980→    );
+   981→  }
+   982→
+   983→  return (
+   984→    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+   985→      <DialogContent className="sm:max-w-md">
+   986→        <DialogHeader>
+   987→          <DialogTitle>Состав — {guildName}</DialogTitle>
+   988→          <DialogDescription>
+   989→            Исправь ник (Enter — сохранить) или убери игрока, который ещё не
+   990→            сыграл ни одной комнаты.
+   991→          </DialogDescription>
+   992→        </DialogHeader>
+   993→        <div
+   994→          className="max-h-80 space-y-1.5 overflow-y-auto pr-1"
+   995→          style={{ scrollbarWidth: "thin" }}
+   996→        >
+   997→          {players.length === 0 && (
+   998→            <p className="py-6 text-center text-[12px] text-muted-foreground">
+   999→              Состав пуст — игроки появятся, когда ты введёшь их имена в комнате.
+  1000→            </p>
+  1001→          )}
+  1002→          {players.map((p) => {
+  1003→            const armed = armedId === p.id;
+  1004→            return (
+  1005→              <div key={p.id} className="flex items-center gap-2">
+  1006→                <Input
+  1007→                  value={overrides[p.id] ?? p.nickname}
+  1008→                  onChange={(e) =>
+  1009→                    setOverrides((d) => ({ ...d, [p.id]: e.target.value }))
+  1010→                  }
+  1011→                  onKeyDown={(e) => e.key === "Enter" && save(p)}
+  1012→                  onBlur={() => save(p)}
+  1013→                  className="h-8 min-w-0 flex-1 text-[13px]"
+  1014→                  aria-label={`Ник игрока ${p.nickname}`}
+  1015→                />
+  1016→                <span
+  1017→                  className="shrink-0 tabular-nums text-[11px] text-muted-foreground"
+  1018→                  title="ЭЛО"
+  1019→                >
+  1020→                  {p.elo}
+  1021→                </span>
+  1022→                <Button
+  1023→                  variant={armed ? "destructive" : "ghost"}
+  1024→                  size="icon"
+  1025→                  className="h-8 w-8 shrink-0"
+  1026→                  disabled={edit.isPending}
+  1027→                  aria-label={armed ? `Точно убрать ${p.nickname}` : `Убрать игрока ${p.nickname}`}
+  1028→                  title={armed ? "Нажми ещё раз для удаления" : "Убрать из состава"}
+  1029→                  onClick={() => (armed ? remove(p) : setArmedId(p.id))}
+  1030→                >
+  1031→                  <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+  1032→                </Button>
+  1033→              </div>
+  1034→            );
+  1035→          })}
+  1036→        </div>
+  1037→        <p className="text-[11px] leading-relaxed text-muted-foreground">
+  1038→          Ник меняется по всей платформе: в истории комнат, на карточке игрока и
+  1039→          в виджете OBS. Удалить можно только того, кто ещё не сыграл комнат.
+  1040→        </p>
+  1041→      </DialogContent>
+  1042→    </Dialog>
+  1043→  );
+  1044→}
+  1045→
+  1046→/* ---------------- Стрим зарубы ---------------- */
+  1047→
+  1048→function StreamPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
+  1049→  const stream = useZarubaStream();
+  1050→  const toastError = useToastError();
+  1051→  const [url, setUrl] = useState(z.streamUrl ?? "");
+  1052→  const [synced, setSynced] = useState({ id: z.id, url: z.streamUrl ?? "" });
+  1053→
+  1054→  // Re-sync the input when the server-side link changes (render-time reset).
+  1055→  if (synced.id !== z.id || synced.url !== (z.streamUrl ?? "")) {
+  1056→    setSynced({ id: z.id, url: z.streamUrl ?? "" });
+  1057→    setUrl(z.streamUrl ?? "");
+  1058→  }
+  1059→
+  1060→  function save() {
+  1061→    const clean = url.trim();
+  1062→    if (clean === (z.streamUrl ?? "")) return;
+  1063→    stream.mutate(
+  1064→      { zarubaId: z.id, url: clean === "" ? null : clean },
+  1065→      { onError: (e) => toastError(e, "Не удалось сохранить ссылку") },
+  1066→    );
+  1067→  }
+  1068→
+  1069→  function clear() {
+  1070→    setUrl("");
+  1071→    stream.mutate(
+  1072→      { zarubaId: z.id, url: null },
+  1073→      { onError: (e) => toastError(e, "Не удалось убрать ссылку") },
+  1074→    );
+  1075→  }
+  1076→
+  1077→  const hasStream = Boolean(z.streamUrl);
+  1078→
+  1079→  return (
+  1080→    <Widget
+  1081→      title="Стрим зарубы"
+  1082→      ariaLabel="Ссылка на трансляцию зарубы"
+  1083→      className="min-w-0"
+  1084→      action={
+  1085→        <Video aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground/60" />
+  1086→      }
+  1087→    >
+  1088→      <div className="space-y-3 p-4">
+  1089→        {hasStream ? (
+  1090→          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-black/40 px-3 py-2">
+  1091→            {z.streamer && (
+  1092→              <PlayerAvatar
+  1093→                nickname={z.streamer.nickname}
+  1094→                size="sm"
+  1095→                playerId={z.streamer.id}
+  1096→                hasAvatar={z.streamer.hasAvatar}
+  1097→                version={z.streamer.avatarVersion}
+  1098→              />
+  1099→            )}
+  1100→            <div className="min-w-0 flex-1">
+  1101→              <div className="truncate text-[12px] font-semibold">
+  1102→                {z.streamer?.nickname ?? "Стример"}
+  1103→              </div>
+  1104→              <a
+  1105→                href={z.streamUrl ?? "#"}
+  1106→                target="_blank"
+  1107→                rel="noopener noreferrer"
+  1108→                className="flex items-center gap-1 truncate text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+  1109→              >
+  1110→                <span className="truncate">{z.streamUrl}</span>
+  1111→                <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
+  1112→              </a>
+  1113→            </div>
+  1114→            <Button
+  1115→              variant="ghost"
+  1116→              size="sm"
+  1117→              className="h-7 shrink-0 text-[11px]"
+  1118→              disabled={stream.isPending}
+  1119→              onClick={clear}
+  1120→            >
+  1121→              Убрать
+  1122→            </Button>
+  1123→          </div>
+  1124→        ) : null}
+  1125→
+  1126→        <div className="flex items-center gap-2">
+  1127→          <Input
+  1128→            value={url}
+  1129→            onChange={(e) => setUrl(e.target.value)}
+  1130→            onKeyDown={(e) => e.key === "Enter" && save()}
+  1131→            placeholder="https://twitch.tv/… или https://youtube.com/…"
+  1132→            className="h-9 min-w-0 flex-1 text-[13px]"
+  1133→            aria-label="Ссылка на стрим зарубы"
+  1134→            inputMode="url"
+  1135→          />
+  1136→          <Button
+  1137→            size="sm"
+  1138→            className="h-9 shrink-0"
+  1139→            disabled={stream.isPending || url.trim() === (z.streamUrl ?? "")}
+  1140→            onClick={save}
+  1141→          >
+  1142→            {stream.isPending ? "…" : "Сохранить"}
+  1143→          </Button>
+  1144→        </div>
+  1145→
+  1146→        <div className="rounded-md border border-border bg-black/30 p-3">
+  1147→          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+  1148→            <Video aria-hidden="true" className="h-3 w-3" />
+  1149→            Инструкция для стримера
+  1150→          </div>
+  1151→          <ol className="list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-muted-foreground">
+  1152→            <li>Веди счёт зарубы через этот пульт — комната, +/− раунды, ТП.</li>
+  1153→            <li>
+  1154→              В OBS добавь «Источник — браузер» со ссылкой из блока «Виджет для
+  1155→              OBS» и поставь размер источника ровно 1920×1080 — так картинка
+  1156→              будет чёткой. Карточки двигай в предпросмотре на сайте — OBS
+  1157→              подхватит раскладку сам.
+  1158→            </li>
+  1159→            <li>Начни трансляцию и вставь её ссылку в поле выше — она сохранится за этой зарубой.</li>
+  1160→            <li>
+  1161→              Твой ник с аватаром и ссылка появятся в истории во вкладке
+  1162→              «Зарубы» — зрители найдут трансляцию и запись.
+  1163→            </li>
+  1164→          </ol>
+  1165→        </div>
+  1166→      </div>
+  1167→    </Widget>
+  1168→  );
+  1169→}
+  1170→
+  1171→/* ---------------- Сыгранные комнаты + откат ---------------- */
+  1172→
+  1173→function RoomsHistory({ zaruba: z }: { zaruba: ZarubaManageState }) {
+  1174→  const action = useZarubaRoomAction();
+  1175→  const toastError = useToastError();
+  1176→  const [confirmRevert, setConfirmRevert] = useState(false);
+  1177→  const rooms = useMemo(() => [...z.rooms].reverse(), [z.rooms]);
+  1178→
+  1179→  function revert() {
+  1180→    action.mutate(
+  1181→      { zarubaId: z.id, action: "revert" },
+  1182→      {
+  1183→        onError: (e) => toastError(e, "Откат не сработал"),
+  1184→        onSuccess: () => setConfirmRevert(false),
+  1185→      },
+  1186→    );
+  1187→  }
+  1188→
+  1189→  return (
+  1190→    <Widget
+  1191→      title="Сыгранные комнаты"
+  1192→      ariaLabel="История комнат зарубы"
+  1193→      className="min-w-0"
+  1194→      action={
+  1195→        rooms.length > 0 ? (
+  1196→          confirmRevert ? (
+  1197→            <span className="flex items-center gap-2">
+  1198→              <span className="text-[11px] text-muted-foreground">Откатить последнюю?</span>
+  1199→              <Button variant="ghost" size="sm" className="h-7" onClick={() => setConfirmRevert(false)}>
+  1200→                Нет
+  1201→              </Button>
+  1202→              <Button
+  1203→                variant="outline"
+  1204→                size="sm"
+  1205→                className="h-7 border-loss/50 text-loss hover:bg-loss/10"
+  1206→                disabled={action.isPending}
+  1207→                onClick={revert}
+  1208→              >
+  1209→                Да
+  1210→              </Button>
+  1211→            </span>
+  1212→          ) : (
+  1213→            <Button
+  1214→              variant="outline"
+  1215→              size="sm"
+  1216→              className="h-7"
+  1217→              onClick={() => setConfirmRevert(true)}
+  1218→              title="Отменить последнюю комнату: счёт гильдий, ЭЛО и серии вернутся"
+  1219→            >
+  1220→              <RotateCcw aria-hidden="true" className="mr-1.5 h-3 w-3" />
+  1221→              Откатить последнюю
+  1222→            </Button>
+  1223→          )
+  1224→        ) : null
+  1225→      }
+  1226→    >
+  1227→      {rooms.length === 0 ? (
+  1228→        <p className="px-4 py-4 text-[12px] text-muted-foreground">
+  1229→          Комнат пока не было — открой первую, и пары появятся здесь.
+  1230→        </p>
+  1231→      ) : (
+  1232→        <div className="max-h-64 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
+  1233→          {rooms.map((r) => {
+  1234→            const aWin = r.winnerSide === "A";
+  1235→            return (
+  1236→              <div
+  1237→                key={r.id}
+  1238→                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border/60 px-4 py-2 text-[12px] last:border-b-0"
+  1239→              >
+  1240→                <span className="hidden w-12 shrink-0 text-[10px] font-bold uppercase text-muted-foreground/50 sm:block">
+  1241→                  Этап {r.stage}
+  1242→                </span>
+  1243→                <span
+  1244→                  className={cn(
+  1245→                    "min-w-0 max-w-[45%] truncate font-semibold",
+  1246→                    aWin ? "text-foreground" : "text-muted-foreground",
+  1247→                  )}
+  1248→                >
+  1249→                  {r.playerANickname}
+  1250→                  {r.tpPlayerId === r.playerAId && <TpHint reason={r.tpReason} />}
+  1251→                </span>
+  1252→                <span className="shrink-0 font-display font-bold tabular-nums">
+  1253→                  <span className={cn(aWin ? "text-win" : "text-loss")}>{r.scoreA}</span>
+  1254→                  <span className="text-border-strong">:</span>
+  1255→                  <span className={cn(!aWin ? "text-win" : "text-loss")}>{r.scoreB}</span>
+  1256→                </span>
+  1257→                <span
+  1258→                  className={cn(
+  1259→                    "min-w-0 max-w-[45%] truncate font-semibold",
+  1260→                    !aWin ? "text-foreground" : "text-muted-foreground",
+  1261→                  )}
+  1262→                >
+  1263→                  {r.playerBNickname}
+  1264→                  {r.tpPlayerId === r.playerBId && <TpHint reason={r.tpReason} />}
+  1265→                </span>
+  1266→              </div>
+  1267→            );
+  1268→          })}
+  1269→        </div>
+  1270→      )}
+  1271→    </Widget>
+  1272→  );
+  1273→}
+  1274→
+  1275→function TpHint({ reason }: { reason: string | null }) {
+  1276→  return (
+  1277→    <span className="ml-1 text-[11px] font-semibold text-[#FFDD00]">
+  1278→      (ТП{reason ? `: ${reason}` : ""})
+  1279→    </span>
+  1280→  );
+
+[showing lines 1-1280 of 2082; use offset=1281 with limit to continue reading]

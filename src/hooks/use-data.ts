@@ -17,6 +17,7 @@ import type {
   PublicUser,
   StreamerCard,
   ZarubaHistoryEntry,
+  WidgetLayoutConfig,
   WidgetLayoutItem,
   ZarubaManageState,
   ZarubaSide,
@@ -107,7 +108,10 @@ export function useStreamers() {
   return useQuery({
     queryKey: ["streamers"],
     queryFn: () => fetchJson<{ streamers: StreamerCard[] }>("/api/streamers"),
-    refetchInterval: 20_000,
+    refetchInterval: 15_000,
+    // Keep polling even when the tab is hidden, so LIVE flips on its own
+    // (streamers watch the platform while streaming in another window).
+    refetchIntervalInBackground: true,
   });
 }
 
@@ -138,7 +142,10 @@ export function useMatches() {
 
 export type ZarubaRoomAction =
   | { action: "open"; playerANickname: string; playerBNickname: string }
-  | { action: "round"; side: ZarubaSide; delta: 1 | -1 }
+  /** hs=true — раунд выигран хэдшотом (+1 к живому счётчику HS стороны). */
+  | { action: "round"; side: ZarubaSide; delta: 1 | -1; hs?: boolean }
+  /** Ручная правка счётчика хэдшотов открытой комнаты. */
+  | { action: "hs"; side: ZarubaSide; delta: 1 | -1 }
   | { action: "tp"; playerId: string; reason: string; points: 1 | 2 }
   | { action: "revert" };
 
@@ -209,7 +216,11 @@ export function useZarubaWidgetStyle() {
       accent?: string;
       bg?: string;
       scale?: number;
-      layout?: { keys?: Record<string, WidgetLayoutItem> };
+      layout?: {
+        keys?: Record<string, Partial<WidgetLayoutItem>>;
+        animGlobal?: boolean;
+        animPopScore?: boolean;
+      };
       layoutReset?: boolean;
     }) =>
       fetchJson<{ ok: boolean }>(`/api/zaruba/${vars.zarubaId}/widget`, {
@@ -240,12 +251,23 @@ export function useZarubaWidgetStyle() {
                     layout: vars.layoutReset
                       ? null
                       : (() => {
-                          const prev = old.zaruba.widget.layout ?? {};
-                          const next = { ...prev };
+                          const prev =
+                            old.zaruba.widget.layout ??
+                            ({ keys: {}, animGlobal: true, animPopScore: true } as WidgetLayoutConfig);
+                          const next: WidgetLayoutConfig = {
+                            ...prev,
+                            keys: { ...prev.keys },
+                          };
                           if (vars.layout?.keys) {
                             for (const [k, item] of Object.entries(vars.layout.keys)) {
-                              next[k] = item as WidgetLayoutItem;
+                              next.keys[k] = { ...next.keys[k], ...item } as WidgetLayoutItem;
                             }
+                          }
+                          if (typeof vars.layout?.animGlobal === "boolean") {
+                            next.animGlobal = vars.layout.animGlobal;
+                          }
+                          if (typeof vars.layout?.animPopScore === "boolean") {
+                            next.animPopScore = vars.layout.animPopScore;
                           }
                           return next;
                         })(),

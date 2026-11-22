@@ -162,7 +162,7 @@ export function PlayerCard({ user, editable = false }: { user: PublicUser; edita
           </div>
 
           {user.rank !== null ? (
-            <div className="flex items-center gap-3 rounded-md border border-border bg-black/40 px-3.5 py-2.5">
+            <div className="flex items-center gap-3">
               <RankBadge rank={user.rank} size="lg">
                 #<AnimatedNumber value={user.rank} />
               </RankBadge>
@@ -191,11 +191,12 @@ export function PlayerCard({ user, editable = false }: { user: PublicUser; edita
         </div>
 
         {/* Stats */}
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           <StatTile label="Победы" value={user.wins} accent="green" />
           <StatTile label="Поражения" value={user.losses} accent="red" />
           <StatTile label="Винрейт" value={user.winrate === null ? "—" : `${user.winrate}%`} />
           <StatTile label="Винстрик" value={user.winStreak} accent="gold" />
+          <StatTile label="Хэдшоты" value={user.headshots} accent="gold" />
         </div>
 
         {/* Footer */}

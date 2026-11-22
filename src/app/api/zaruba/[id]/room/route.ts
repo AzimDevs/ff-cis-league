@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireStaff } from '@/lib/auth'
-import { getZarubaManageState, giveTp, openRoom, revertLastRoom, scoreRound, zarubaAccess } from '@/lib/zaruba'
+import { getZarubaManageState, adjustRoomHs, giveTp, openRoom, revertLastRoom, scoreRound, zarubaAccess } from '@/lib/zaruba'
 
 export const dynamic = 'force-dynamic'
 
 type Body = {
-  action?: 'open' | 'round' | 'tp' | 'revert'
+  action?: 'open' | 'round' | 'hs' | 'tp' | 'revert'
   playerANickname?: string
   playerBNickname?: string
   side?: 'A' | 'B'
   delta?: number
+  /** round: раунд был выигран хэдшотом (увеличивает живой счётчик HS). */
+  hs?: boolean
   playerId?: string
   reason?: string
   points?: number
@@ -18,7 +20,9 @@ type Body = {
 /**
  * Room actions on a zaruba (staff only):
  *  - open: type two player names -> room opens (cards auto-created)
- *  - round: +1 / -1 on a side's room score (room closes at 4)
+ *  - round: +1 / -1 on a side's room score (room closes at 4; hs=true = headshot kill,
+ *    winning +1 requires MIN_HS headshots or it is rejected)
+ *  - hs: manual correction of the live headshot counter of the open room
  *  - tp: technical defeat with a preset or custom reason, +1/+2 rounds
  *  - revert: undo the last completed room completely
  */
@@ -55,7 +59,12 @@ export async function POST(
       if (body.side !== 'A' && body.side !== 'B') {
         return NextResponse.json({ error: 'Укажи сторону' }, { status: 400 })
       }
-      await scoreRound(id, body.side, body.delta === -1 ? -1 : 1)
+      await scoreRound(id, body.side, body.delta === -1 ? -1 : 1, body.hs === true)
+    } else if (body.action === 'hs') {
+      if (body.side !== 'A' && body.side !== 'B') {
+        return NextResponse.json({ error: 'Укажи сторону' }, { status: 400 })
+      }
+      await adjustRoomHs(id, body.side, body.delta === -1 ? -1 : 1)
     } else if (body.action === 'tp') {
       if (!body.playerId) {
         return NextResponse.json({ error: 'Выбери игрока' }, { status: 400 })

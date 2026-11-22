@@ -7,15 +7,19 @@ import { db } from "@/lib/db";
 import { hashPassword, type SessionUser } from "@/lib/auth";
 import { eloDeltaForMatch, winrate } from "@/lib/elo";
 import {
+  MIN_HS,
   ROOM_WIN_SCORE,
   TP_REASONS as TP_PRESETS,
   ZARUBA_FORMATS as FORMATS,
 } from "@/lib/zaruba-constants";
 import type {
+  WidgetAnimStyle,
   WidgetGuildCard,
+  WidgetLayoutConfig,
   WidgetLayoutItem,
   WidgetLayoutMap,
   WidgetPlayerCard,
+  WidgetPlayerFields,
   ZarubaHistoryEntry,
   ZarubaManageState,
   ZarubaManagePlayer,
@@ -23,8 +27,9 @@ import type {
   ZarubaSide,
   ZarubaState,
 } from "@/lib/types";
+import { WIDGET_ANIM_STYLES } from "@/lib/types";
 
-export { ROOM_WIN_SCORE };
+export { ROOM_WIN_SCORE, MIN_HS };
 
 export const ZARUBA_FORMATS = FORMATS;
 
@@ -34,7 +39,7 @@ export const TP_REASONS = TP_PRESETS;
 const sideOf = (s: ZarubaSide) => (s === "A" ? "A" : "B");
 
 /* ------------------------------------------------------------------ */
-/* Widget layout: positions/scale/visibility live on the server        */
+/* Widget layout: positions/sizes/scale/visibility live on the server   */
 /* ------------------------------------------------------------------ */
 
 export const WIDGET_KEYS = [
@@ -49,24 +54,101 @@ export const WIDGET_KEYS = [
 
 export type WidgetKey = (typeof WIDGET_KEYS)[number];
 
+/** Player-card keys — the only widgets with per-field visibility. */
+const PLAYER_KEYS: readonly string[] = ["playerA", "playerB"];
+
+/** Default card box in px (inner layout space, before zoom), 1920x1080 base. */
+const WIDGET_DEFAULT_SIZE: Record<WidgetKey, { w: number; h: number }> = {
+  guildA: { w: 360, h: 0 },
+  guildB: { w: 360, h: 0 },
+  score: { w: 220, h: 0 },
+  playerA: { w: 440, h: 0 },
+  playerB: { w: 440, h: 0 },
+  rounds: { w: 170, h: 0 },
+  anim: { w: 0, h: 0 },
+};
+
+const PLAYER_FIELDS = ["wr", "wins", "losses", "streak", "elo", "spark", "rank", "level", "hs"] as const;
+
+function defaultLayoutItem(key: WidgetKey): WidgetLayoutItem {
+  const size = WIDGET_DEFAULT_SIZE[key] ?? { w: 0, h: 0 };
+  return {
+    x: 0,
+    y: 0,
+    ws: 1,
+    on: true,
+    w: size.w,
+    h: size.h,
+    zoom: 1,
+    bgOpacity: 0.94,
+    accent: "",
+    anim: "default",
+    animSpeed: 600,
+  };
+}
+
+function parseFields(v: unknown): WidgetPlayerFields | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const out: WidgetPlayerFields = {};
+  let any = false;
+  for (const f of PLAYER_FIELDS) {
+    const val = (v as Record<string, unknown>)[f];
+    if (typeof val === "boolean") {
+      out[f] = val;
+      any = true;
+    }
+  }
+  return any ? out : undefined;
+}
+
 /** Parse and validate the stored layout JSON (null -> default positions). */
-export function parseWidgetLayout(raw: string | null): WidgetLayoutMap | null {
+export function parseWidgetLayout(raw: string | null): WidgetLayoutConfig | null {
   if (!raw) return null;
   try {
-    const data = JSON.parse(raw) as { keys?: Record<string, unknown> };
+    const data = JSON.parse(raw) as {
+      keys?: Record<string, unknown>;
+      animGlobal?: unknown;
+      animPopScore?: unknown;
+    };
     if (!data || typeof data !== "object" || !data.keys) return null;
     const keys: WidgetLayoutMap = {};
     for (const k of WIDGET_KEYS) {
       const it = data.keys[k] as Partial<WidgetLayoutItem> | undefined;
       if (!it || typeof it !== "object") continue;
+      const def = defaultLayoutItem(k);
+      const defW = def.w ?? 0;
+      const defH = def.h ?? 0;
+      const ws = clampNum(it.ws, 0.4, 3, 1);
+      // Old items had no px box: derive width from the em composition (w = default * ws)
+      // so legacy drag-resized cards keep their proportions.
+      const w =
+        it.w !== undefined ? clampNum(it.w, 0, 2000, defW) : Math.round(defW * ws);
       keys[k] = {
         x: clampNum(it.x, 0, 100, 0),
         y: clampNum(it.y, 0, 100, 0),
-        ws: clampNum(it.ws, 0.4, 3, 1),
+        ws,
         on: it.on !== false,
+        w,
+        h: it.h !== undefined ? clampNum(it.h, 0, 2000, defH) : defH,
+        zoom: clampNum(it.zoom, 0.4, 3, 1),
+        bgOpacity: clampNum(it.bgOpacity, 0, 1, 0.94),
+        accent:
+          typeof it.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(it.accent)
+            ? it.accent
+            : "",
+        anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(it.anim as string)
+          ? (it.anim as WidgetAnimStyle)
+          : "default",
+        animSpeed: clampNum(it.animSpeed, 150, 3000, 600),
+        fields: PLAYER_KEYS.includes(k) ? parseFields(it.fields) : undefined,
       };
     }
-    return Object.keys(keys).length > 0 ? keys : null;
+    if (Object.keys(keys).length === 0) return null;
+    return {
+      keys,
+      animGlobal: data.animGlobal !== false,
+      animPopScore: data.animPopScore !== false,
+    };
   } catch {
     return null;
   }
@@ -78,37 +160,84 @@ function clampNum(v: unknown, min: number, max: number, fallback: number): numbe
 }
 
 /**
- * Merge a partial layout patch into the stored one.
- * reset -> back to the built-in default composition (widgetLayout = null).
+ * Merge a partial layout patch into the stored one (per-widget fields +
+ * global animation switches). reset -> back to the built-in default
+ * composition (widgetLayout = null).
  */
 export async function updateWidgetLayout(
   zarubaId: string,
-  patch: { keys?: Record<string, Partial<WidgetLayoutItem>>; reset?: boolean },
+  patch: {
+    keys?: Record<string, Partial<WidgetLayoutItem>>;
+    animGlobal?: boolean;
+    animPopScore?: boolean;
+    reset?: boolean;
+  },
 ): Promise<void> {
   if (patch.reset) {
     await db.zaruba.update({ where: { id: zarubaId }, data: { widgetLayout: null } });
     return;
   }
-  if (!patch.keys || typeof patch.keys !== "object") return;
+  if (
+    (!patch.keys || typeof patch.keys !== "object") &&
+    typeof patch.animGlobal !== "boolean" &&
+    typeof patch.animPopScore !== "boolean"
+  ) {
+    return;
+  }
 
   const current = parseWidgetLayout(
     (await db.zaruba.findUnique({ where: { id: zarubaId }, select: { widgetLayout: true } }))
       ?.widgetLayout ?? null,
   );
-  const keys: WidgetLayoutMap = current ? { ...current } : {};
-  for (const [k, item] of Object.entries(patch.keys)) {
-    if (!(WIDGET_KEYS as readonly string[]).includes(k)) continue;
-    const prev: WidgetLayoutItem = keys[k] ?? { x: 0, y: 0, ws: 1, on: true };
-    keys[k] = {
-      x: clampNum(item.x ?? prev.x, 0, 100, prev.x),
-      y: clampNum(item.y ?? prev.y, 0, 100, prev.y),
-      ws: clampNum(item.ws ?? prev.ws, 0.4, 3, prev.ws),
-      on: item.on ?? prev.on,
-    };
+  const keys: WidgetLayoutMap = current ? { ...current.keys } : {};
+  if (patch.keys && typeof patch.keys === "object") {
+    for (const [k, item] of Object.entries(patch.keys)) {
+      if (!(WIDGET_KEYS as readonly string[]).includes(k)) continue;
+      const prev: WidgetLayoutItem = keys[k] ?? defaultLayoutItem(k as WidgetKey);
+      keys[k] = {
+        x: clampNum(item.x ?? prev.x, 0, 100, prev.x),
+        y: clampNum(item.y ?? prev.y, 0, 100, prev.y),
+        ws: clampNum(item.ws ?? prev.ws, 0.4, 3, prev.ws),
+        on: item.on ?? prev.on,
+        w: clampNum(item.w ?? prev.w ?? 0, 0, 2000, prev.w ?? 0),
+        h: clampNum(item.h ?? prev.h ?? 0, 0, 2000, prev.h ?? 0),
+        zoom: clampNum(item.zoom ?? prev.zoom ?? 1, 0.4, 3, prev.zoom ?? 1),
+        bgOpacity: clampNum(
+          item.bgOpacity ?? prev.bgOpacity ?? 0.94,
+          0,
+          1,
+          prev.bgOpacity ?? 0.94,
+        ),
+        accent:
+          item.accent !== undefined
+            ? typeof item.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(item.accent)
+              ? item.accent
+              : ""
+            : prev.accent ?? "",
+        anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(item.anim as string)
+          ? (item.anim as WidgetAnimStyle)
+          : prev.anim ?? "default",
+        animSpeed: clampNum(item.animSpeed ?? prev.animSpeed, 150, 3000, prev.animSpeed ?? 600),
+        fields:
+          PLAYER_KEYS.includes(k) && item.fields !== undefined
+            ? parseFields(item.fields)
+            : prev.fields,
+      };
+    }
   }
   await db.zaruba.update({
     where: { id: zarubaId },
-    data: { widgetLayout: JSON.stringify({ keys }) },
+    data: {
+      widgetLayout: JSON.stringify({
+        keys,
+        animGlobal:
+          typeof patch.animGlobal === "boolean" ? patch.animGlobal : current?.animGlobal ?? true,
+        animPopScore:
+          typeof patch.animPopScore === "boolean"
+            ? patch.animPopScore
+            : current?.animPopScore ?? true,
+      }),
+    },
   });
 }
 
@@ -284,6 +413,7 @@ export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard
       wins: true,
       losses: true,
       winStreak: true,
+      headshots: true,
       hasAvatar: true,
       avatarUpdatedAt: true,
       matchesWon: { select: { eloDelta: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 12 },
@@ -323,6 +453,7 @@ export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard
     wins: user.wins,
     losses: user.losses,
     winStreak: user.winStreak,
+    headshots: user.headshots,
     rank: better === 0 ? 1 : better + 1,
     hasAvatar: user.hasAvatar,
     avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
@@ -341,6 +472,8 @@ function roomRow(r: {
   playerBId: string;
   scoreA: number;
   scoreB: number;
+  hsA: number;
+  hsB: number;
   winnerSide: string;
   tpPlayerId: string | null;
   tpReason: string | null;
@@ -357,6 +490,8 @@ function roomRow(r: {
     playerBNickname: r.playerB.nickname,
     scoreA: r.scoreA,
     scoreB: r.scoreB,
+    hsA: r.hsA,
+    hsB: r.hsB,
     winnerSide: (r.winnerSide === "B" ? "B" : "A") as ZarubaSide,
     tpPlayerId: r.tpPlayerId,
     tpReason: r.tpReason,
@@ -511,7 +646,7 @@ export async function getZarubaManageState(zarubaId: string): Promise<ZarubaMana
     tpCount: p.tpCount,
   }));
 
-  return { ...state, players, rooms: rooms.map(roomRow) };
+  return { ...state, roomHsA: z.roomHsA, roomHsB: z.roomHsB, players, rooms: rooms.map(roomRow) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -666,6 +801,8 @@ export async function openRoom(
         roomPlayerBId: userB.id,
         roomScoreA: 0,
         roomScoreB: 0,
+        roomHsA: 0,
+        roomHsB: 0,
         roomStage: z.stage,
         roomOpenedAt: new Date(),
       },
@@ -681,7 +818,9 @@ async function completeRoom(
   winnerScore: number,
   loserScore: number,
   tpPlayerId: string | null,
-  tpReason: string | null
+  tpReason: string | null,
+  hsA: number,
+  hsB: number
 ): Promise<void> {
   const z = await loadLive(zarubaId);
   if (!z.roomPlayerAId || !z.roomPlayerBId) throw new Error("Комната не открыта");
@@ -690,6 +829,9 @@ async function completeRoom(
   const loserId = winnerSide === "A" ? z.roomPlayerBId : z.roomPlayerAId;
   const scoreA = winnerSide === "A" ? winnerScore : loserScore;
   const scoreB = winnerSide === "B" ? winnerScore : loserScore;
+  // Хэдшоты каждой стороны уходят в историю комнаты и в карточки игроков.
+  const winnerHs = winnerSide === "A" ? hsA : hsB;
+  const loserHs = winnerSide === "A" ? hsB : hsA;
 
   await db.$transaction(async (tx) => {
     // 1. Room -> history + ELO (same accounting as admin-recorded matches).
@@ -715,11 +857,21 @@ async function completeRoom(
     await Promise.all([
       tx.user.update({
         where: { id: winnerId },
-        data: { wins: { increment: 1 }, elo: { increment: delta }, winStreak: { increment: 1 } },
+        data: {
+          wins: { increment: 1 },
+          elo: { increment: delta },
+          winStreak: { increment: 1 },
+          ...(winnerHs > 0 ? { headshots: { increment: winnerHs } } : {}),
+        },
       }),
       tx.user.update({
         where: { id: loserId },
-        data: { losses: { increment: 1 }, elo: { decrement: delta }, winStreak: 0 },
+        data: {
+          losses: { increment: 1 },
+          elo: { decrement: delta },
+          winStreak: 0,
+          ...(loserHs > 0 ? { headshots: { increment: loserHs } } : {}),
+        },
       }),
       tx.zarubaRoom.create({
         data: {
@@ -729,6 +881,8 @@ async function completeRoom(
           playerBId: z.roomPlayerBId!,
           scoreA,
           scoreB,
+          hsA,
+          hsB,
           winnerSide: sideOf(winnerSide),
           tpPlayerId,
           tpReason,
@@ -756,6 +910,8 @@ async function completeRoom(
       roomPlayerBId: null,
       roomScoreA: 0,
       roomScoreB: 0,
+      roomHsA: 0,
+      roomHsB: 0,
       roomOpenedAt: null,
     };
 
@@ -816,11 +972,24 @@ async function completeRoom(
   });
 }
 
-/** +1 rounds up the room at 4; -1 rolls the room score back (never below 0). */
+/**
+ * Правило хэдшотов: минимум MIN_HS побед раунда должны быть в голову.
+ * Отклонённый победный +1 не пишет ничего в БД — комната остаётся открытой,
+ * стример правит счётчик хэдшотов или даёт ТП.
+ */
+const MIN_HS_MESSAGE =
+  `Минимум ${MIN_HS} хэдшота из ${ROOM_WIN_SCORE} — победа не засчитана. Отметь хэдшоты или дай ТП.`;
+
+/**
+ * +1 rounds up the room at 4 (winning +1 requires MIN_HS headshots);
+ * -1 rolls the room score back (never below 0). hs=true marks the round
+ * win as a headshot kill and bumps the live HS counter of that side.
+ */
 export async function scoreRound(
   zarubaId: string,
   side: ZarubaSide,
-  delta: 1 | -1
+  delta: 1 | -1,
+  hs?: boolean
 ): Promise<void> {
   const z = await loadLive(zarubaId);
   if (!z.roomPlayerAId || !z.roomPlayerBId) throw new Error("Комната не открыта");
@@ -828,28 +997,59 @@ export async function scoreRound(
   if (delta === -1) {
     const cur = side === "A" ? z.roomScoreA : z.roomScoreB;
     if (cur <= 0) throw new Error("Счёт и так 0 — откатывать некуда");
-    await db.zaruba.update({
-      where: { id: zarubaId },
-      data: side === "A" ? { roomScoreA: { decrement: 1 } } : { roomScoreB: { decrement: 1 } },
-    });
+    // Инвариант 0 <= hs <= score: если хэдшотов было по максимуму — откатываем и хэдшот.
+    const curHs = side === "A" ? z.roomHsA : z.roomHsB;
+    const data =
+      side === "A"
+        ? { roomScoreA: { decrement: 1 }, ...(curHs >= cur ? { roomHsA: { decrement: 1 } } : {}) }
+        : { roomScoreB: { decrement: 1 }, ...(curHs >= cur ? { roomHsB: { decrement: 1 } } : {}) };
+    await db.zaruba.update({ where: { id: zarubaId }, data });
     return;
   }
 
+  const cur = side === "A" ? z.roomScoreA : z.roomScoreB;
+  const curHs = side === "A" ? z.roomHsA : z.roomHsB;
+  const next = cur + 1;
+  // Хэдшот никогда не превышает счёт: +1 очко + максимум +1 хэдшот.
+  const nextHs = hs ? curHs + 1 : curHs;
+
   if (side === "A") {
-    const next = z.roomScoreA + 1;
     if (next < ROOM_WIN_SCORE) {
-      await db.zaruba.update({ where: { id: zarubaId }, data: { roomScoreA: next } });
+      await db.zaruba.update({ where: { id: zarubaId }, data: { roomScoreA: next, roomHsA: nextHs } });
       return;
     }
-    await completeRoom(zarubaId, "A", ROOM_WIN_SCORE, z.roomScoreB, null, null);
+    if (nextHs < MIN_HS) throw new Error(MIN_HS_MESSAGE);
+    await completeRoom(zarubaId, "A", ROOM_WIN_SCORE, z.roomScoreB, null, null, nextHs, z.roomHsB);
   } else {
-    const next = z.roomScoreB + 1;
     if (next < ROOM_WIN_SCORE) {
-      await db.zaruba.update({ where: { id: zarubaId }, data: { roomScoreB: next } });
+      await db.zaruba.update({ where: { id: zarubaId }, data: { roomScoreB: next, roomHsB: nextHs } });
       return;
     }
-    await completeRoom(zarubaId, "B", z.roomScoreA, ROOM_WIN_SCORE, null, null);
+    if (nextHs < MIN_HS) throw new Error(MIN_HS_MESSAGE);
+    await completeRoom(zarubaId, "B", z.roomScoreA, ROOM_WIN_SCORE, null, null, z.roomHsA, nextHs);
   }
+}
+
+/**
+ * Ручная правка живого счётчика хэдшотов открытой комнаты (кнопки ±HS):
+ * значение клампится в [0, текущий счёт стороны], инвариант не ломается.
+ */
+export async function adjustRoomHs(
+  zarubaId: string,
+  side: ZarubaSide,
+  delta: 1 | -1
+): Promise<void> {
+  const z = await loadLive(zarubaId);
+  if (!z.roomPlayerAId || !z.roomPlayerBId) throw new Error("Комната не открыта");
+
+  const score = side === "A" ? z.roomScoreA : z.roomScoreB;
+  const cur = side === "A" ? z.roomHsA : z.roomHsB;
+  const next = Math.min(score, Math.max(0, cur + delta));
+  if (next === cur) return;
+  await db.zaruba.update({
+    where: { id: zarubaId },
+    data: side === "A" ? { roomHsA: next } : { roomHsB: next },
+  });
 }
 
 /**
@@ -879,7 +1079,18 @@ export async function giveTp(
   );
   const loserScore = winnerSide === "A" ? z.roomScoreB : z.roomScoreA;
 
-  await completeRoom(zarubaId, winnerSide, winnerScore, loserScore, playerId, text);
+  // ТП — уже наказание: правило MIN_HS не проверяем, живые счётчики
+  // хэдшотов проходят в историю как есть.
+  await completeRoom(
+    zarubaId,
+    winnerSide,
+    winnerScore,
+    loserScore,
+    playerId,
+    text,
+    z.roomHsA,
+    z.roomHsB
+  );
 }
 
 /**
@@ -927,6 +1138,26 @@ export async function revertLastRoom(zarubaId: string): Promise<void> {
           });
         }
         await tx.match.delete({ where: { id: match.id } });
+      }
+    }
+
+    // Хэдшоты комнаты тоже откатываются из карточек игроков (не ниже нуля).
+    if (room.hsA > 0 || room.hsB > 0) {
+      const [playerA, playerB] = await Promise.all([
+        tx.user.findUnique({ where: { id: room.playerAId }, select: { id: true, headshots: true } }),
+        tx.user.findUnique({ where: { id: room.playerBId }, select: { id: true, headshots: true } }),
+      ]);
+      if (playerA) {
+        await tx.user.update({
+          where: { id: playerA.id },
+          data: { headshots: Math.max(0, playerA.headshots - room.hsA) },
+        });
+      }
+      if (playerB) {
+        await tx.user.update({
+          where: { id: playerB.id },
+          data: { headshots: Math.max(0, playerB.headshots - room.hsB) },
+        });
       }
     }
 
@@ -992,6 +1223,8 @@ export async function cancelZaruba(zarubaId: string): Promise<void> {
       roomPlayerBId: null,
       roomScoreA: 0,
       roomScoreB: 0,
+      roomHsA: 0,
+      roomHsB: 0,
       roomOpenedAt: null,
     },
   });
@@ -1150,8 +1383,8 @@ export async function removeZarubaPlayer(
       where: { id: zarubaId },
       data:
         z.roomPlayerAId === player.userId
-          ? { roomPlayerAId: null, roomScoreA: 0, roomOpenedAt: null }
-          : { roomPlayerBId: null, roomScoreB: 0, roomOpenedAt: null },
+          ? { roomPlayerAId: null, roomScoreA: 0, roomHsA: 0, roomOpenedAt: null }
+          : { roomPlayerBId: null, roomScoreB: 0, roomHsB: 0, roomOpenedAt: null },
     });
   }
 

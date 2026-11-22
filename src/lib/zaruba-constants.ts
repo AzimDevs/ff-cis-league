@@ -14,3 +14,9 @@ export const TP_REASONS = [
 
 /** Раундов нужно для победы в комнате (4:3, 4:2, 4:1, 4:0). */
 export const ROOM_WIN_SCORE = 4;
+
+/**
+ * Правило хэдшотов: минимум половина побед в комнате должна быть в голову
+ * (при ROOM_WIN_SCORE=4 — минимум 2), иначе победа не засчитывается — ТП.
+ */
+export const MIN_HS = Math.ceil(ROOM_WIN_SCORE / 2);

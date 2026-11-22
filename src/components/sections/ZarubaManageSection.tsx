@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -55,9 +55,15 @@ import {
   useZarubaStream,
   useZarubaWidgetStyle,
 } from "@/hooks/use-data";
-import { ROOM_WIN_SCORE, TP_REASONS, ZARUBA_FORMATS } from "@/lib/zaruba-constants";
+import { ROOM_WIN_SCORE, MIN_HS, TP_REASONS, ZARUBA_FORMATS } from "@/lib/zaruba-constants";
 import { cn } from "@/lib/utils";
-import type { ZarubaManageState } from "@/lib/types";
+import type {
+  WidgetAnimStyle,
+  WidgetLayoutConfig,
+  WidgetLayoutItem,
+  WidgetPlayerFields,
+  ZarubaManageState,
+} from "@/lib/types";
 
 /**
  * Пульт зарубы для стримеров и админов. Гильдии и игроки создаются
@@ -607,6 +613,9 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const [tpPoints, setTpPoints] = useState<1 | 2>(1);
   const [customReason, setCustomReason] = useState("");
   const [initializedFor, setInitializedFor] = useState<string | null>(null);
+  // Правило «минимум 2 хэдшота из 4»: сервер отклонил победный +1 — комната
+  // осталась открытой, показываем предупреждение с быстрым путём к ТП.
+  const [hsWarn, setHsWarn] = useState<{ side: "A" | "B"; message: string } | null>(null);
 
   const a = z.room.playerA;
   const b = z.room.playerB;
@@ -619,6 +628,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
     setTpReason(TP_REASONS[0]);
     setTpPoints(1);
     setCustomReason("");
+    setHsWarn(null);
   }
 
   if (!a || !b) return null;
@@ -627,12 +637,45 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const tpReasonText = custom ? customReason.trim() : tpReason;
   const tpReady = Boolean(tpPlayerId && tpReasonText);
 
-  function round(side: "A" | "B", delta: 1 | -1) {
+  function round(side: "A" | "B", delta: 1 | -1, hs?: boolean) {
     action.mutate(
-      { zarubaId: z.id, action: "round", side, delta },
-      { onError: (e) => toastError(e, delta === 1 ? "Раунд не засчитан" : "Откат не сработал") },
+      { zarubaId: z.id, action: "round", side, delta, hs },
+      {
+        onError: (e) => {
+          toastError(e, delta === 1 ? "Раунд не засчитан" : "Откат не сработал");
+          // Отказ по правилу хэдшотов — красный бокс с быстрым ТП вместо молчания.
+          if (delta === 1 && e instanceof Error && e.message.includes("хэдшот")) {
+            setHsWarn({ side, message: e.message });
+          }
+        },
+        onSuccess: () => setHsWarn(null),
+      },
     );
   }
+
+  /** Ручная правка счётчика хэдшотов (клампится сервером в [0, счёт стороны]). */
+  function markHs(side: "A" | "B", delta: 1 | -1) {
+    action.mutate(
+      { zarubaId: z.id, action: "hs", side, delta },
+      {
+        onError: (e) => toastError(e, "Не удалось править хэдшоты"),
+        onSuccess: () => setHsWarn(null),
+      },
+    );
+  }
+
+  /** Быстрый ТП из предупреждения: виновник выбран, причина уже вписана. */
+  function applyTpForHs(side: "A" | "B") {
+    const player = side === "A" ? a : b;
+    if (!player) return;
+    const hsCount = side === "A" ? z.roomHsA : z.roomHsB;
+    setTpPlayerId(player.id);
+    setTpReason("__custom__");
+    setCustomReason(`Мало хэдшотов (${hsCount} из ${ROOM_WIN_SCORE})`);
+    setHsWarn(null);
+  }
+
+  const hsWarnPlayer = hsWarn ? (hsWarn.side === "A" ? a.nickname : b.nickname) : null;
 
   function giveTp() {
     if (!tpPlayerId || !tpReasonText) return;
@@ -669,7 +712,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
               <span>{z.room.scoreB}</span>
             </div>
             <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-              до {ROOM_WIN_SCORE}
+              до {ROOM_WIN_SCORE} · мин. {MIN_HS} HS
             </span>
           </div>
           <div className="flex min-w-0 items-center justify-end gap-2">
@@ -688,32 +731,100 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
             />
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-2 px-4 pb-4 sm:grid-cols-2">
-          {([["A", a.nickname], ["B", b.nickname]] as const).map(([side, nick]) => (
-            <div key={side} className="flex items-center gap-2">
+        <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-2">
+          {([["A", a.nickname], ["B", b.nickname]] as const).map(([side, nick]) => {
+            const score = side === "A" ? z.room.scoreA : z.room.scoreB;
+            const hs = side === "A" ? z.roomHsA : z.roomHsB;
+            return (
+              <div key={side} className="min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => round(side, 1, true)}
+                    disabled={action.isPending}
+                    className="h-12 min-w-0 flex-1 border border-[#FFD700]/60 bg-[#FFD700]/15 font-display text-[13px] font-bold uppercase tracking-wider text-[#FFD700] hover:bg-[#FFD700]/25"
+                    title="Раунд в голову: +1 к счёту и +1 к хэдшотам"
+                  >
+                    <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
+                    +1 ГОЛОВА
+                  </Button>
+                  <Button
+                    onClick={() => round(side, 1)}
+                    disabled={action.isPending}
+                    variant={side === "A" ? "default" : "outline"}
+                    className="h-12 min-w-0 flex-1 font-display text-[13px] font-bold uppercase tracking-wider"
+                    title="Раунд в тело: +1 к счёту"
+                  >
+                    <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
+                    +1 ТЕЛО
+                  </Button>
+                  <Button
+                    onClick={() => round(side, -1)}
+                    disabled={action.isPending || score <= 0}
+                    variant="outline"
+                    size="icon"
+                    className="h-12 w-12 shrink-0"
+                    aria-label={`Откатить раунд — ${nick}`}
+                    title={`Откатить раунд — ${nick}`}
+                  >
+                    <Minus aria-hidden="true" className="h-4 w-4" />
+                  </Button>
+                </div>
+                {/* Живой счётчик хэдшотов стороны + ручная правка (клампится в [0, счёт]). */}
+                <div className="flex items-center justify-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => markHs(side, -1)}
+                    disabled={action.isPending || hs <= 0}
+                    aria-label={`Убрать хэдшот — ${nick}`}
+                    title={`Убрать хэдшот — ${nick}`}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Minus aria-hidden="true" className="h-3 w-3" />
+                  </button>
+                  <span className="min-w-14 text-center text-[11px] font-bold uppercase tracking-wider text-[#FFD700] tabular-nums">
+                    Хэдшоты: {hs}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => markHs(side, 1)}
+                    disabled={action.isPending || hs >= score}
+                    aria-label={`Отметить хэдшот — ${nick}`}
+                    title="Отметить хэдшот задним числом (не больше счёта раундов)"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Plus aria-hidden="true" className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Правило «минимум 2 хэдшота из 4» отклонило победный +1: комната
+            ещё открыта — правь счётчик или забирай победу через ТП. */}
+        {hsWarn && (
+          <div className="mx-4 mb-4 rounded-md border border-loss/50 bg-loss/10 p-3" role="alert">
+            <div className="flex items-start gap-2">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold leading-snug text-loss">
+                  {hsWarnPlayer}: {hsWarn.message}
+                </p>
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                  Отметь недостающие хэдшоты кнопкой «+1 ГОЛОВА» или ± у счётчика — либо дай ТП.
+                </p>
+              </div>
               <Button
-                onClick={() => round(side, 1)}
-                disabled={action.isPending}
-                variant={side === "A" ? "default" : "outline"}
-                className="h-12 min-w-0 flex-1 font-display text-sm font-bold uppercase tracking-wider"
-              >
-                <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
-                Раунд — {nick}
-              </Button>
-              <Button
-                onClick={() => round(side, -1)}
-                disabled={action.isPending || (side === "A" ? z.room.scoreA : z.room.scoreB) <= 0}
                 variant="outline"
-                size="icon"
-                className="h-12 w-12 shrink-0"
-                aria-label={`Откатить раунд — ${nick}`}
-                title={`Откатить раунд — ${nick}`}
+                size="sm"
+                className="h-8 shrink-0 border-loss/50 text-loss hover:bg-loss/10"
+                onClick={() => applyTpForHs(hsWarn.side)}
               >
-                <Minus aria-hidden="true" className="h-4 w-4" />
+                Дать ТП
               </Button>
             </div>
-          ))}
-        </div>
+          </div>
+        )}
       </Widget>
 
       {/* Панель ТП */}
@@ -1248,6 +1359,14 @@ function RoomsHistory({ zaruba: z }: { zaruba: ZarubaManageState }) {
                   <span className="text-border-strong">:</span>
                   <span className={cn(!aWin ? "text-win" : "text-loss")}>{r.scoreB}</span>
                 </span>
+                {(aWin ? r.hsA : r.hsB) > 0 && (
+                  <span
+                    className="shrink-0 text-[10px] font-bold uppercase text-[#FFD700]"
+                    title="Хэдшоты победителя комнаты"
+                  >
+                    HS {aWin ? r.hsA : r.hsB}
+                  </span>
+                )}
                 <span
                   className={cn(
                     "min-w-0 max-w-[45%] truncate font-semibold",
@@ -1280,36 +1399,187 @@ const ACCENT_PRESETS = ["#FFDD00", "#00E5CF", "#22DD55", "#FF2E3E", "#FFFFFF", "
 const BG_PRESETS = ["#000000", "#0B0C0E", "#101216", "transparent"];
 const SCALE_PRESETS = [1, 1.25, 1.5, 1.75, 2, 2.5];
 
+const WIDGET_LIST = [
+  { key: "playerA", label: "Игрок 1" },
+  { key: "playerB", label: "Игрок 2" },
+  { key: "score", label: "Счёт" },
+  { key: "guildA", label: "Гильдия 1" },
+  { key: "guildB", label: "Гильдия 2" },
+  { key: "rounds", label: "Раунды" },
+  { key: "anim", label: "Анимация" },
+] as const;
+
+type WidgetCardKey = (typeof WIDGET_LIST)[number]["key"];
+
+/** Оценка натурального размера карточки (px, база 1920×1080 при зуме 1).
+    Точный размер приходит из предпросмотра через postMessage. */
+const WIDGET_EST: Record<WidgetCardKey, { w: number; h: number }> = {
+  guildA: { w: 360, h: 92 },
+  guildB: { w: 360, h: 92 },
+  score: { w: 220, h: 140 },
+  playerA: { w: 440, h: 118 },
+  playerB: { w: 440, h: 118 },
+  rounds: { w: 170, h: 112 },
+  anim: { w: 1920, h: 1080 },
+};
+
+/** Дефолтная раскладка (должна совпадать с DEF в route.ts виджета). */
+const WIDGET_DEF: Record<WidgetCardKey, WidgetLayoutItem> = {
+  guildA: { x: 2.5, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  guildB: { x: 66.7, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  score: { x: 40.8, y: 4.6, ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  playerA: { x: 2.5, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  rounds: { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  anim: { x: 0, y: 0, ws: 1, on: true, w: 0, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+};
+
+const ANIM_OPTIONS: Array<{ v: WidgetAnimStyle; label: string }> = [
+  { v: "default", label: "По умолчанию" },
+  { v: "none", label: "Нет" },
+  { v: "pop", label: "Pop" },
+  { v: "slide", label: "Slide" },
+  { v: "fade", label: "Fade" },
+  { v: "flash", label: "Flash" },
+];
+
+const FIELD_OPTIONS: Array<{ f: keyof WidgetPlayerFields; label: string }> = [
+  { f: "wr", label: "WR" },
+  { f: "wins", label: "Победы" },
+  { f: "losses", label: "Поражения" },
+  { f: "streak", label: "Серия" },
+  { f: "elo", label: "ЭЛО" },
+  { f: "spark", label: "График" },
+  { f: "rank", label: "Топ" },
+  { f: "level", label: "Уровень" },
+];
+
+type WidgetPatch = {
+  keys?: Record<string, Partial<WidgetLayoutItem>>;
+  animGlobal?: boolean;
+  animPopScore?: boolean;
+};
+
+function defaultWidgetCfg(): WidgetLayoutConfig {
+  return {
+    keys: JSON.parse(JSON.stringify(WIDGET_DEF)) as WidgetLayoutConfig["keys"],
+    animGlobal: true,
+    animPopScore: true,
+  };
+}
+
+/** Раскладка с сервера -> полная локальная конфигурация (что отсутствует — дефолт). */
+function widgetCfgOf(z: ZarubaManageState): WidgetLayoutConfig {
+  const base = defaultWidgetCfg();
+  const l = z.widget.layout;
+  if (!l) return base;
+  const keys = { ...base.keys };
+  for (const [k, item] of Object.entries(l.keys)) {
+    if (item && k in keys) {
+      keys[k] = { ...keys[k], ...item };
+    }
+  }
+  return {
+    keys,
+    animGlobal: l.animGlobal !== false,
+    animPopScore: l.animPopScore !== false,
+  };
+}
+
+/** Числовое поле с мгновенным локальным вводом и отложенным сохранением. */
+function NumField({ label, value, min, max, step, onCommit }: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onCommit: (v: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    setText(String(value));
+  }, [value]);
+  return (
+    <div className="space-y-1">
+      <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</Label>
+      <Input
+        type="number"
+        className="h-8 text-[12px]"
+        min={min}
+        max={max}
+        step={step}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = Number(e.target.value);
+          if (Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)));
+        }}
+        onBlur={() => setText(String(value))}
+      />
+    </div>
+  );
+}
+
 function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const style = useZarubaWidgetStyle();
+  const toastError = useToastError();
   const [accent, setAccent] = useState(z.widget.accent ?? "#FFDD00");
   const [bg, setBg] = useState(z.widget.bg ?? "#000000");
   const [scale, setScale] = useState<number>(z.widget.scale ?? 1.25);
   const [copied, setCopied] = useState<string | null>(null);
-  const [synced, setSynced] = useState({
-    id: z.id,
-    accent: z.widget.accent,
-    bg: z.widget.bg,
-    scale: z.widget.scale,
-  });
+  const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => widgetCfgOf(z));
+  const [sizes, setSizes] = useState<Record<string, { w: number; h: number }>>({});
+  const [previewScale, setPreviewScale] = useState(0.35);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const pendRef = useRef<WidgetPatch>({});
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [syncedSig, setSyncedSig] = useState<string | null>(null);
+  const [hasPending, setHasPending] = useState(false);
 
-  // Re-sync local pickers when the server-side style changes (render-time reset).
-  if (
-    synced.id !== z.id ||
-    synced.accent !== z.widget.accent ||
-    synced.bg !== z.widget.bg ||
-    synced.scale !== z.widget.scale
-  ) {
-    setSynced({
-      id: z.id,
-      accent: z.widget.accent,
-      bg: z.widget.bg,
-      scale: z.widget.scale,
-    });
-    setAccent(z.widget.accent);
-    setBg(z.widget.bg);
-    setScale(z.widget.scale);
+  // Re-sync local state with the server config (render-time reset): dragging
+  // cards in the preview edits the layout, so the panel must follow it.
+  // Skipped while our own debounced PATCH is queued or in flight.
+  const serverSig = `${z.id}|${z.widget.accent}|${z.widget.bg}|${z.widget.scale}|${JSON.stringify(z.widget.layout)}`;
+  if (syncedSig !== serverSig && !hasPending && !style.isPending) {
+    setSyncedSig(serverSig);
+    setAccent(z.widget.accent ?? "#FFDD00");
+    setBg(z.widget.bg ?? "#000000");
+    setScale(z.widget.scale ?? 1.25);
+    setCfg(widgetCfgOf(z));
   }
+
+  /* Предпросмотр: внутренний канвас iframe ровно 1920x1080 — как источник OBS,
+     визуально ужат transform:scale до ширины контейнера. */
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setPreviewScale(el.clientWidth / 1920);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /* Точные размеры карточек из страницы виджета (postMessage из предпросмотра). */
+  useEffect(() => {
+    function onMsg(e: MessageEvent) {
+      const d = e.data as
+        | { source?: string; id?: string; sizes?: Record<string, { w: number; h: number }> }
+        | null;
+      if (d && d.source === "zaruba-widget" && d.id === z.id && d.sizes) {
+        setSizes(d.sizes);
+      }
+    }
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [z.id]);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
 
   const url = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -1322,13 +1592,100 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     return `${window.location.origin}/api/zaruba/${z.id}/widget?edit=1`;
   }, [z.id]);
 
-  function save(next: { accent?: string; bg?: string; scale?: number }) {
-    style.mutate({ zarubaId: z.id, ...next });
+  /** Отправляет накопленные изменения (debounce ~400 мс) на сервер. */
+  function flushPatch() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const body = pendRef.current;
+    pendRef.current = {};
+    setHasPending(false);
+    if (!body.keys && body.animGlobal === undefined && body.animPopScore === undefined) return;
+    style.mutate(
+      { zarubaId: z.id, layout: body },
+      { onError: (err) => toastError(err, "Не удалось сохранить настройки виджета") },
+    );
   }
 
-  function copy(link: string, tag: string) {
+  function queuePatch(patch: WidgetPatch, immediate = false) {
+    const merged: WidgetPatch = { ...pendRef.current };
+    if (patch.keys) {
+      const keys = { ...(merged.keys ?? {}) };
+      for (const [k, item] of Object.entries(patch.keys)) {
+        keys[k] = { ...keys[k], ...item };
+      }
+      merged.keys = keys;
+    }
+    if (patch.animGlobal !== undefined) merged.animGlobal = patch.animGlobal;
+    if (patch.animPopScore !== undefined) merged.animPopScore = patch.animPopScore;
+    pendRef.current = merged;
+    setHasPending(true);
+    if (immediate) {
+      flushPatch();
+      return;
+    }
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(flushPatch, 400);
+  }
+
+  function setItem(key: WidgetCardKey, patch: Partial<WidgetLayoutItem>, immediate = false) {
+    setCfg((c) => ({ ...c, keys: { ...c.keys, [key]: { ...c.keys[key], ...patch } } }));
+    queuePatch({ keys: { [key]: patch } }, immediate);
+  }
+
+  function setGlobal(patch: { animGlobal?: boolean; animPopScore?: boolean }) {
+    setCfg((c) => ({ ...c, ...patch }));
+    queuePatch(patch, true);
+  }
+
+  /** Копирует размер/зум/фон/акцент/анимацию этой карточки на все остальные. */
+  function applyToAll(key: WidgetCardKey) {
+    const src = cfg.keys[key];
+    const styling: Partial<WidgetLayoutItem> = {
+      w: src.w,
+      h: src.h,
+      zoom: src.zoom,
+      bgOpacity: src.bgOpacity,
+      accent: src.accent,
+      anim: src.anim,
+      animSpeed: src.animSpeed,
+    };
+    const keys: Record<string, Partial<WidgetLayoutItem>> = {};
+    for (const { key: k } of WIDGET_LIST) {
+      if (k !== key) keys[k] = { ...styling };
+    }
+    setCfg((c) => {
+      const next = { ...c.keys };
+      for (const k of Object.keys(keys)) {
+        next[k] = { ...next[k], ...styling };
+      }
+      return { ...c, keys: next };
+    });
+    queuePatch({ keys }, true);
+  }
+
+  function resetItem(key: WidgetCardKey) {
+    setItem(key, { ...WIDGET_DEF[key] }, true);
+  }
+
+  function resetAll() {
+    pendRef.current = {};
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setHasPending(false);
+    setCfg(defaultWidgetCfg());
+    style.mutate(
+      { zarubaId: z.id, layoutReset: true },
+      { onError: (err) => toastError(err, "Не удалось сбросить раскладку виджета") },
+    );
+  }
+
+  function copy(text: string, tag: string) {
     navigator.clipboard
-      .writeText(link)
+      .writeText(text)
       .then(() => {
         setCopied(tag);
         setTimeout(() => setCopied(null), 1600);
@@ -1336,18 +1693,50 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
       .catch(() => {});
   }
 
+  /** Размер источника OBS для карточки: точный (из предпросмотра) или расчётный. */
+  function obsSize(key: WidgetCardKey): string {
+    const m = sizes[key];
+    if (m && m.w > 0 && m.h > 0) return `${m.w}x${m.h}`;
+    if (key === "anim") return "1920x1080";
+    const it = cfg.keys[key];
+    const zoom = Math.min(6, Math.max(0.3, (it.zoom ?? 1) * (scale || 1)));
+    const est = WIDGET_EST[key];
+    const w = (it.w ?? 0) > 0 ? Math.round((it.w ?? 0) * zoom) : Math.round(est.w * zoom);
+    const h = (it.h ?? 0) > 0 ? Math.round((it.h ?? 0) * zoom) : Math.round(est.h * zoom);
+    return `${w}x${h}`;
+  }
+
   return (
     <Widget title="Виджет для OBS" ariaLabel="Настройка виджета" className="min-w-0">
-      <div className="space-y-3 p-4">
+      <div className="space-y-4 p-4">
         {/* Предпросмотр = редактор раскладки */}
-        <div className="overflow-hidden rounded-md border border-border bg-black">
-          <iframe
-            src={previewUrl}
-            title="Предпросмотр виджета зарубы"
-            className="aspect-video w-full"
-            sandbox="allow-scripts allow-same-origin"
-          />
+        <div className="space-y-1.5">
+          <Label>Предпросмотр — редактор раскладки (канвас 1920×1080)</Label>
+          <div
+            ref={wrapRef}
+            className="relative w-full overflow-hidden rounded-md border border-border bg-black"
+            style={{ aspectRatio: "16 / 9" }}
+          >
+            <iframe
+              src={previewUrl}
+              title="Предпросмотр виджета зарубы"
+              width={1920}
+              height={1080}
+              sandbox="allow-scripts allow-same-origin"
+              className="absolute left-0 top-0 origin-top-left border-0"
+              style={{ width: 1920, height: 1080, transform: `scale(${previewScale})` }}
+            />
+          </div>
         </div>
+
+        {/* Подсказка про чёткость в OBS */}
+        <p className="rounded-md border border-border bg-black/60 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          Чёткость в OBS: задайте размер источника «браузер» ровно{" "}
+          <span className="font-semibold text-foreground">WxH</span> пикселей — кнопка «WxH» у
+          каждой карточки копирует размер (для всех карточек вместе — 1920×1080). Тогда отрисовка
+          идёт 1:1, без растяжения и мыла. Зум карточек сделан через CSS zoom — текст остаётся
+          чётким при любом увеличении.
+        </p>
 
         {/* Цвета */}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1360,7 +1749,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 value={accent}
                 onChange={(e) => {
                   setAccent(e.target.value);
-                  save({ accent: e.target.value });
+                  style.mutate(
+                    { zarubaId: z.id, accent: e.target.value },
+                    { onError: (err) => toastError(err, "Не удалось сохранить акцент") },
+                  );
                 }}
                 className="h-9 w-12 cursor-pointer rounded border border-border bg-transparent"
               />
@@ -1372,7 +1764,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     aria-label={`Акцент ${c}`}
                     onClick={() => {
                       setAccent(c);
-                      save({ accent: c });
+                      style.mutate(
+                        { zarubaId: z.id, accent: c },
+                        { onError: (err) => toastError(err, "Не удалось сохранить акцент") },
+                      );
                     }}
                     className={cn(
                       "h-7 w-7 rounded border transition-transform hover:scale-110",
@@ -1394,7 +1789,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 value={bg === "transparent" ? "#000000" : bg}
                 onChange={(e) => {
                   setBg(e.target.value);
-                  save({ bg: e.target.value });
+                  style.mutate(
+                    { zarubaId: z.id, bg: e.target.value },
+                    { onError: (err) => toastError(err, "Не удалось сохранить фон") },
+                  );
                 }}
                 className="h-9 w-12 cursor-pointer rounded border border-border bg-transparent"
               />
@@ -1406,7 +1804,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     aria-label={c === "transparent" ? "Прозрачный фон" : `Фон ${c}`}
                     onClick={() => {
                       setBg(c);
-                      save({ bg: c });
+                      style.mutate(
+                        { zarubaId: z.id, bg: c },
+                        { onError: (err) => toastError(err, "Не удалось сохранить фон") },
+                      );
                     }}
                     className={cn(
                       "h-7 w-7 rounded border transition-transform hover:scale-110",
@@ -1425,23 +1826,28 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
           </div>
         </div>
 
-        {/* Масштаб карточек */}
+        {/* Общий масштаб */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="widget-scale">Масштаб карточек (база 1920×1080)</Label>
+            <Label htmlFor="widget-scale">Общий масштаб (множитель зума карточек)</Label>
             <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
               ×{scale.toFixed(2)}
             </span>
           </div>
           <Slider
             id="widget-scale"
-            aria-label="Масштаб карточек виджета"
+            aria-label="Общий масштаб виджета"
             min={0.8}
             max={2.5}
             step={0.05}
             value={[scale]}
             onValueChange={([v]) => setScale(v)}
-            onValueCommit={([v]) => save({ scale: v })}
+            onValueCommit={([v]) =>
+              style.mutate(
+                { zarubaId: z.id, scale: v },
+                { onError: (err) => toastError(err, "Не удалось сохранить масштаб") },
+              )
+            }
             className="[&_[role=slider]]:h-4 [&_[role=slider]]:w-4"
           />
           <div className="flex flex-wrap gap-1">
@@ -1452,7 +1858,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 aria-label={`Масштаб ${v}`}
                 onClick={() => {
                   setScale(v);
-                  save({ scale: v });
+                  style.mutate(
+                    { zarubaId: z.id, scale: v },
+                    { onError: (err) => toastError(err, "Не удалось сохранить масштаб") },
+                  );
                 }}
                 className={cn(
                   "rounded border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors",
@@ -1466,12 +1875,294 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
             ))}
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Ширину и высоту каждого блока меняй прямо в предпросмотре: тяни за
-            уголок карточки — размер растёт вместе с текстом и остаётся чётким.
+            Общий масштаб умножается на зум каждой карточки. Размер, прозрачность, акцент и
+            анимации каждой карточки настраиваются ниже по отдельности; тянуть мышью и менять
+            размер уголком можно прямо в предпросмотре.
           </p>
         </div>
 
-        {/* Ссылка */}
+        {/* Глобальные анимации + сброс раскладки */}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border border-border bg-black/40 px-3 py-2">
+          <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 accent-[#FFDD00]"
+              checked={cfg.animGlobal}
+              onChange={(e) => setGlobal({ animGlobal: e.target.checked })}
+            />
+            Анимации включены
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 accent-[#FFDD00]"
+              checked={cfg.animPopScore}
+              onChange={(e) => setGlobal({ animPopScore: e.target.checked })}
+            />
+            Pop цифр счёта
+          </label>
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto h-7 px-2.5 text-[11px]"
+            onClick={resetAll}
+          >
+            <RotateCcw aria-hidden="true" className="mr-1.5 h-3 w-3" />
+            Сбросить раскладку
+          </Button>
+        </div>
+
+        {/* Карточки по отдельности */}
+        <div className="space-y-1.5">
+          <Label>Карточки по отдельности</Label>
+          {WIDGET_LIST.map(({ key, label }) => {
+            const it = cfg.keys[key];
+            const isPlayer = key === "playerA" || key === "playerB";
+            const sizeTag = `${key}:size`;
+            return (
+              <details key={key} className="rounded-md border border-border bg-black/40">
+                <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
+                  <span className="flex-1 text-[12px] font-semibold uppercase tracking-wide">
+                    {label}
+                  </span>
+                  <span className="text-[10px] tabular-nums text-muted-foreground">
+                    OBS: {obsSize(key)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Копировать ссылку: ${label}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      copy(`${url}?only=${key}`, key);
+                    }}
+                    className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <Link2 aria-hidden="true" className="h-3 w-3" />
+                    {copied === key ? "Ок" : "Ссылка"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Копировать размер источника OBS: ${label}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      copy(obsSize(key), sizeTag);
+                    }}
+                    className="flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <Copy aria-hidden="true" className="h-3 w-3" />
+                    {copied === sizeTag ? "Ок" : "WxH"}
+                  </button>
+                </summary>
+
+                <div className="space-y-3 border-t border-border px-3 py-3">
+                  {key !== "anim" ? (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <NumField
+                        label="X, %"
+                        value={it.x}
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        onCommit={(v) => setItem(key, { x: Math.round(v * 100) / 100 })}
+                      />
+                      <NumField
+                        label="Y, %"
+                        value={it.y}
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        onCommit={(v) => setItem(key, { y: Math.round(v * 100) / 100 })}
+                      />
+                      <NumField
+                        label="Ширина, px"
+                        value={it.w ?? 0}
+                        min={0}
+                        max={2000}
+                        step={10}
+                        onCommit={(v) => setItem(key, { w: Math.round(v) })}
+                      />
+                      <NumField
+                        label="Высота, px"
+                        value={it.h ?? 0}
+                        min={0}
+                        max={2000}
+                        step={10}
+                        onCommit={(v) => setItem(key, { h: Math.round(v) })}
+                      />
+                    </div>
+                  ) : null}
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Зум
+                        </Label>
+                        <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">
+                          ×{(it.zoom ?? 1).toFixed(2)}
+                        </span>
+                      </div>
+                      <Slider
+                        aria-label={`Зум: ${label}`}
+                        min={0.4}
+                        max={3}
+                        step={0.05}
+                        value={[it.zoom ?? 1]}
+                        onValueChange={([v]) => setItem(key, { zoom: Math.round(v * 100) / 100 })}
+                        onValueCommit={([v]) =>
+                          setItem(key, { zoom: Math.round(v * 100) / 100 }, true)
+                        }
+                        className="[&_[role=slider]]:h-3.5 [&_[role=slider]]:w-3.5"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Фон, прозрачность
+                        </Label>
+                        <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">
+                          {Math.round((it.bgOpacity ?? 0.94) * 100)}%
+                        </span>
+                      </div>
+                      <Slider
+                        aria-label={`Прозрачность фона: ${label}`}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={[it.bgOpacity ?? 0.94]}
+                        onValueChange={([v]) =>
+                          setItem(key, { bgOpacity: Math.round(v * 100) / 100 })
+                        }
+                        onValueCommit={([v]) =>
+                          setItem(key, { bgOpacity: Math.round(v * 100) / 100 }, true)
+                        }
+                        className="[&_[role=slider]]:h-3.5 [&_[role=slider]]:w-3.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        id={`${key}-accent`}
+                        type="checkbox"
+                        className="h-3.5 w-3.5 accent-[#FFDD00]"
+                        checked={!!it.accent}
+                        onChange={(e) =>
+                          setItem(key, { accent: e.target.checked ? it.accent || accent : "" }, true)
+                        }
+                      />
+                      <Label htmlFor={`${key}-accent`} className="text-[11px]">
+                        Свой акцент
+                      </Label>
+                      <input
+                        aria-label={`Цвет акцента: ${label}`}
+                        type="color"
+                        value={it.accent || accent}
+                        disabled={!it.accent}
+                        onChange={(e) => setItem(key, { accent: e.target.value })}
+                        className="h-7 w-9 cursor-pointer rounded border border-border bg-transparent disabled:opacity-40"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Анимация
+                      </Label>
+                      <Select
+                        value={it.anim ?? "default"}
+                        onValueChange={(v) => setItem(key, { anim: v as WidgetAnimStyle }, true)}
+                      >
+                        <SelectTrigger
+                          className="h-8 w-[150px] text-[12px]"
+                          aria-label={`Анимация: ${label}`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ANIM_OPTIONS.map((o) => (
+                            <SelectItem key={o.v} value={o.v}>
+                              {o.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <NumField
+                      label="Скорость, мс"
+                      value={it.animSpeed ?? 600}
+                      min={150}
+                      max={3000}
+                      step={50}
+                      onCommit={(v) => setItem(key, { animSpeed: Math.round(v) })}
+                    />
+
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 accent-[#FFDD00]"
+                        checked={it.on}
+                        onChange={(e) => setItem(key, { on: e.target.checked }, true)}
+                      />
+                      Показывать
+                    </label>
+                  </div>
+
+                  {isPlayer ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Поля
+                      </Label>
+                      {FIELD_OPTIONS.map(({ f, label: fLabel }) => {
+                        const checked = it.fields ? it.fields[f] !== false : true;
+                        return (
+                          <label key={f} className="flex cursor-pointer items-center gap-1 text-[11px]">
+                            <input
+                              type="checkbox"
+                              className="h-3 w-3 accent-[#FFDD00]"
+                              checked={checked}
+                              onChange={(e) => {
+                                const fields: WidgetPlayerFields = {
+                                  ...it.fields,
+                                  [f]: e.target.checked,
+                                };
+                                setItem(key, { fields }, true);
+                              }}
+                            />
+                            {fLabel}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={() => applyToAll(key)}
+                    >
+                      Применить ко всем
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={() => resetItem(key)}
+                    >
+                      <RotateCcw aria-hidden="true" className="mr-1.5 h-3 w-3" />
+                      Сброс
+                    </Button>
+                  </div>
+                </div>
+              </details>
+            );
+          })}
+        </div>
+
+        {/* Ссылка целиком */}
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-black/60 px-3 py-2">
             <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -1488,40 +2179,14 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
           </Button>
         </div>
 
-        {/* Отдельные виджеты как независимые источники OBS */}
-        <div className="space-y-1.5">
-          <Label>Отдельные карточки — отдельные источники</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { key: "playerA", label: "Игрок 1" },
-              { key: "playerB", label: "Игрок 2" },
-              { key: "score", label: "Счёт" },
-              { key: "guildA", label: "Гильдия 1" },
-              { key: "guildB", label: "Гильдия 2" },
-              { key: "rounds", label: "Раунды" },
-              { key: "anim", label: "Анимация" },
-            ].map((w) => (
-              <Button
-                key={w.key}
-                variant="outline"
-                size="sm"
-                className="h-7 px-2.5 text-[11px]"
-                onClick={() => copy(`${url}?only=${w.key}`, w.key)}
-              >
-                {copied === w.key ? "Скопировано" : w.label}
-              </Button>
-            ))}
-          </div>
-        </div>
-
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и
-          анимации победы. Перетаскивай карточки мышью прямо в предпросмотре —
-          позиции и размеры сохраняются на сервере, и OBS подхватывает их за
-          секунду (в самом OBS ничего двигать не нужно). В OBS виден только
-          чистый оверлей — без панелей и уголков. Всё обновляется в реальном
-          времени: ПОБЕДА! за комнату и финальная ПОБЕДА! с золотой карточкой
-          победителя.
+          Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и анимации победы.
+          Каждая карточка настраивается отдельно: позиция, размер в пикселях, зум, прозрачность
+          фона, свой акцент, тип и скорость анимации, видимые поля игрока; кнопка «Применить ко
+          всем» копирует оформление карточки на остальные. Позиции и размеры сохраняются на
+          сервере — OBS подхватывает их за секунду, в самом OBS ничего двигать не нужно.
+          Анимации можно выключить целиком — на случай слабого ПК. Всё обновляется в реальном
+          времени: ПОБЕДА! за комнату и финальная ПОБЕДА! с золотой карточкой победителя.
         </p>
       </div>
     </Widget>

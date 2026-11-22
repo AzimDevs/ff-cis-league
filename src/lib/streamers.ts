@@ -2,7 +2,7 @@
 import { db } from '@/lib/db'
 import { fetchChannelInfo } from '@/lib/youtube'
 
-export const STALE_MS = 30_000
+export const STALE_MS = 15_000
 
 export async function getSetting(key: string): Promise<string | null> {
   const row = await db.setting.findUnique({ where: { key } })

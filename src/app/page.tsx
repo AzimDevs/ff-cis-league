@@ -10,6 +10,8 @@ import { ZarubaManageSection } from "@/components/sections/ZarubaManageSection";
 import { LeaderboardSection } from "@/components/sections/LeaderboardSection";
 import { GuildsSection } from "@/components/sections/GuildsSection";
 import { StreamersSection } from "@/components/sections/StreamersSection";
+import { ShopSection } from "@/components/sections/ShopSection";
+import { ProfileSettingsSection } from "@/components/sections/ProfileSettingsSection";
 import { ProfileSection } from "@/components/sections/ProfileSection";
 import { ContactsSection } from "@/components/sections/ContactsSection";
 import { AuthModal } from "@/components/shared/AuthModal";
@@ -43,6 +45,8 @@ export default function Page() {
               {section === "leaderboard" && <LeaderboardSection />}
               {section === "guilds" && <GuildsSection />}
               {section === "streamers" && <StreamersSection />}
+              {section === "shop" && <ShopSection />}
+              {section === "profileSettings" && <ProfileSettingsSection />}
               {section === "profile" && <ProfileSection />}
               {section === "contacts" && <ContactsSection />}
             </motion.div>

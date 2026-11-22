@@ -17,6 +17,8 @@ model User {
   losses    Int       @default(0)
   elo       Int       @default(800)
   winStreak Int       @default(0)
+  // Суммарно хэдшотов за все комнаты заруб (для карточки игрока)
+  headshots Int       @default(0)
   // Device platform the player competes from: "android" | "ios" | "emulator" | null
   platform  String?
   // Custom avatar as a data URL (base64). null -> default "donut" placeholder.
@@ -81,6 +83,9 @@ model Zaruba {
   roomPlayerBId  String?
   roomScoreA     Int      @default(0)
   roomScoreB     Int      @default(0)
+  // Живые счётчики хэдшотов открытой комнаты (правило: из 4 побед минимум 2 в голову)
+  roomHsA        Int      @default(0)
+  roomHsB        Int      @default(0)
   roomOpenedAt   DateTime?
   // Оформление OBS-виджета
   widgetAccent   String   @default("#FFDD00")
@@ -114,6 +119,9 @@ model ZarubaRoom {
   playerB    User     @relation("ZarubaRoomB", fields: [playerBId], references: [id], onDelete: Cascade)
   scoreA     Int      @default(0)
   scoreB     Int      @default(0)
+  // Сколько из побед раундов сделано хэдшотами (правило: из 4 минимум 2 в голову, иначе ТП)
+  hsA        Int      @default(0)
+  hsB        Int      @default(0)
   winnerSide String   // "A" | "B"
   tpPlayerId String?  // кто получил ТП (техническое поражение)
   tpReason   String?

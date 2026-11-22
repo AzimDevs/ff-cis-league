@@ -22,6 +22,7 @@ export interface UserLike {
   losses: number
   elo: number
   winStreak: number
+  headshots?: number
   platform?: string | null
   hasAvatar?: boolean
   avatarUpdatedAt?: Date | null
@@ -40,6 +41,7 @@ export function toPublicUser(user: UserLike, rankMap: Map<string, number>): Publ
     losses: user.losses,
     elo: user.elo,
     winStreak: user.winStreak,
+    headshots: user.headshots ?? 0,
     level: getLevel(user.elo),
     winrate: winrate(user.wins, user.losses),
     rank: rankMap.get(user.id) ?? null,

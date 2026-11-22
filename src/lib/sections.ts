@@ -5,6 +5,8 @@ export const SECTIONS = [
   "leaderboard",
   "guilds",
   "streamers",
+  "shop",
+  "profileSettings",
   "profile",
   "contacts",
 ] as const;
@@ -18,6 +20,8 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   leaderboard: "Топ-100",
   guilds: "Гильдии",
   streamers: "Стримеры",
+  shop: "Магазин профиля",
+  profileSettings: "Настройка профиля",
   profile: "Моя карточка",
   contacts: "Контакты",
 };
@@ -29,4 +33,6 @@ export const SIDEBAR_MAIN_ITEMS: SectionId[] = [
   "leaderboard",
   "guilds",
   "streamers",
+  "shop",
+  "profileSettings",
 ];

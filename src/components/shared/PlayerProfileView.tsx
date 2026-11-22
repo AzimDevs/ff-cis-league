@@ -161,7 +161,7 @@ function PlayerProfileBody({
                 </p>
               </div>
               {player.rank !== null ? (
-                <div className="flex items-center gap-3 rounded-md border border-border bg-black/40 px-3.5 py-2.5">
+                <div className="flex items-center gap-3">
                   <RankBadge rank={player.rank} size="lg" />
                   <div>
                     <div className="text-[10px] font-bold uppercase tracking-[0.05em] text-muted-foreground">
@@ -180,7 +180,7 @@ function PlayerProfileBody({
             </div>
 
             {/* Stats */}
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               <StatTile label="Победы" value={player.wins} accent="green" />
               <StatTile label="Поражения" value={player.losses} accent="red" />
               <StatTile
@@ -188,6 +188,7 @@ function PlayerProfileBody({
                 value={player.winrate === null ? "—" : `${player.winrate}%`}
               />
               <StatTile label="Заруб" value={totalMatches} />
+              <StatTile label="Хэдшоты" value={player.headshots} accent="gold" />
             </div>
           </div>
         </article>

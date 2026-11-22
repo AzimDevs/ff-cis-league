@@ -16,6 +16,8 @@ export interface PublicUser {
   losses: number
   elo: number
   winStreak: number
+  /** Суммарные хэдшоты по всем комнатам заруб. */
+  headshots: number
   level: number
   winrate: number | null
   rank: number | null
@@ -173,6 +175,8 @@ export interface WidgetPlayerCard {
   wins: number
   losses: number
   winStreak: number
+  /** Суммарные хэдшоты по всем комнатам заруб (подпись HS в карточке). */
+  headshots: number
   rank: number | null
   hasAvatar: boolean
   avatarVersion: number | null
@@ -198,15 +202,63 @@ export interface ZarubaStreamerChip {
   avatarVersion: number | null
 }
 
-/** Раскладка одной карточки OBS-виджета: позиция в %, масштаб и видимость. */
+/** Стиль анимации одной карточки виджета. */
+export const WIDGET_ANIM_STYLES = ['default', 'none', 'pop', 'slide', 'fade', 'flash'] as const
+export type WidgetAnimStyle = (typeof WIDGET_ANIM_STYLES)[number]
+
+/** Видимость отдельных полей карточки игрока (undefined = показывать всё). */
+export interface WidgetPlayerFields {
+  wr?: boolean
+  wins?: boolean
+  losses?: boolean
+  streak?: boolean
+  elo?: boolean
+  spark?: boolean
+  rank?: boolean
+  level?: boolean
+  /** Подпись «HS N» (суммарные хэдшоты) в подстроке карточки. */
+  hs?: boolean
+}
+
+/**
+ * Раскладка одной карточки OBS-виджета: позиция в %, размер в px, зум,
+ * прозрачность фона, свой акцент, анимация и видимость.
+ * Старые записи содержали только {x,y,ws,on} — отсутствующие поля
+ * подставляются значениями по умолчанию при парсинге.
+ */
 export interface WidgetLayoutItem {
   x: number
   y: number
   ws: number
   on: boolean
+  /** Ширина карточки в px (0 = авто по содержимому). */
+  w?: number
+  /** Высота карточки в px (0 = авто). */
+  h?: number
+  /** Зум карточки (1 = 100%). Применяется через CSS zoom — текст остаётся чётким. */
+  zoom?: number
+  /** Прозрачность фона карточки 0..1. */
+  bgOpacity?: number
+  /** Свой акцентный цвет карточки ('' = наследовать глобальный). */
+  accent?: string
+  /** Стиль анимации этой карточки. */
+  anim?: WidgetAnimStyle
+  /** Длительность анимации в мс. */
+  animSpeed?: number
+  /** Видимость полей карточки игрока (только playerA/playerB). */
+  fields?: WidgetPlayerFields
 }
 
 export type WidgetLayoutMap = Record<string, WidgetLayoutItem>
+
+/** Раскладка + глобальные настройки виджета (хранятся в одном JSON). */
+export interface WidgetLayoutConfig {
+  keys: WidgetLayoutMap
+  /** Главный выключатель анимаций (по умолчанию включено). */
+  animGlobal: boolean
+  /** Pop-анимация цифр счёта (по умолчанию включена). */
+  animPopScore: boolean
+}
 
 /** Public zaruba state polled by the OBS widget. */
 export interface ZarubaState {
@@ -241,8 +293,8 @@ export interface ZarubaState {
     accent: string
     bg: string
     scale: number
-    /** Раскладка карточек с сервера — OBS и предпросмотр всегда показывают одно и то же. */
-    layout: WidgetLayoutMap | null
+    /** Раскладка карточек + глобальные настройки анимации с сервера. */
+    layout: WidgetLayoutConfig | null
   }
   updatedAt: string
 }
@@ -268,6 +320,9 @@ export interface ZarubaRoomRow {
   playerBNickname: string
   scoreA: number
   scoreB: number
+  /** Хэдшоты каждой стороны в этой комнате (правило: минимум 2 из 4). */
+  hsA: number
+  hsB: number
   winnerSide: ZarubaSide
   tpPlayerId: string | null
   tpReason: string | null
@@ -277,6 +332,9 @@ export interface ZarubaRoomRow {
 export interface ZarubaManageState extends ZarubaState {
   players: ZarubaManagePlayer[]
   rooms: ZarubaRoomRow[]
+  /** Живые счётчики хэдшотов открытой комнаты (сторона A / сторона B). */
+  roomHsA: number
+  roomHsB: number
 }
 
 export interface ZarubaHistoryEntry {

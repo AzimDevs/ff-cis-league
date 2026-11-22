@@ -6,7 +6,9 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Palette,
   ShieldCheck,
+  ShoppingBag,
   Swords,
   Trophy,
   Users,
@@ -32,6 +34,8 @@ const NAV_ICONS: Record<SectionId, LucideIcon> = {
   leaderboard: Trophy,
   guilds: Users,
   streamers: Youtube,
+  shop: ShoppingBag,
+  profileSettings: Palette,
   profile: LayoutDashboard,
   contacts: Mail,
 };
