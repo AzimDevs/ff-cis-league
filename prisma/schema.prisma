@@ -34,6 +34,7 @@ model User {
   zarubaPlayers ZarubaPlayer[]
   zarubaRoomsA  ZarubaRoom[]   @relation("ZarubaRoomA")
   zarubaRoomsB  ZarubaRoom[]   @relation("ZarubaRoomB")
+  zarubaStreams Zaruba[]       @relation("ZarubaStreamer")
 }
 
 model Session {
@@ -84,6 +85,11 @@ model Zaruba {
   // Оформление OBS-виджета
   widgetAccent   String   @default("#FFDD00")
   widgetBg       String   @default("#000000")
+  widgetScale    Float    @default(1.25)
+  // Стрим зарубы: ссылку оставляет стример или админ, аккаунт привязывается сам
+  streamUrl      String?
+  streamerId     String?
+  streamer       User?    @relation("ZarubaStreamer", fields: [streamerId], references: [id], onDelete: SetNull)
   createdById    String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

@@ -147,6 +147,7 @@ export function useZarubaManage(enabled: boolean) {
     queryKey: ["zaruba", "manage"],
     queryFn: () => fetchJson<{ zaruba: ZarubaManageState | null }>("/api/zaruba/active"),
     refetchInterval: 3000,
+    refetchIntervalInBackground: false,
     enabled,
   });
 }
@@ -157,6 +158,7 @@ export function useZarubaHistory() {
     queryFn: () =>
       fetchJson<{ zarubas: ZarubaHistoryEntry[]; live: ZarubaState | null }>("/api/zaruba"),
     refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -180,7 +182,8 @@ export function useZarubaRoomAction() {
         method: "POST",
         body: JSON.stringify(vars),
       }),
-    onSuccess: () => qc.invalidateQueries(),
+    // Room actions touch only zaruba caches — no need to refetch everything.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["zaruba"] }),
   });
 }
 
@@ -198,10 +201,14 @@ export function useCancelZaruba() {
 export function useZarubaWidgetStyle() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { zarubaId: string; accent?: string; bg?: string }) =>
+    mutationFn: (vars: { zarubaId: string; accent?: string; bg?: string; scale?: number }) =>
       fetchJson<{ ok: boolean }>(`/api/zaruba/${vars.zarubaId}/widget`, {
         method: "PATCH",
-        body: JSON.stringify({ accent: vars.accent, bg: vars.bg }),
+        body: JSON.stringify({
+          accent: vars.accent,
+          bg: vars.bg,
+          scale: vars.scale,
+        }),
       }),
     onSuccess: (_d, vars) => {
       qc.setQueryData<{ zaruba: ZarubaManageState | null }>(
@@ -214,11 +221,49 @@ export function useZarubaWidgetStyle() {
                   widget: {
                     accent: vars.accent ?? old.zaruba.widget.accent,
                     bg: vars.bg ?? old.zaruba.widget.bg,
+                    scale:
+                      typeof vars.scale === "number"
+                        ? vars.scale
+                        : old.zaruba.widget.scale,
                   },
                 },
               }
             : old
       );
+    },
+  });
+}
+
+/** Roster editing: fix a player's nickname or drop someone who has not played yet. */
+export function useZarubaRosterEdit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { zarubaId: string; playerId: string; nickname?: string; remove?: boolean }) =>
+      fetchJson<{ zaruba: ZarubaManageState | null }>(`/api/zaruba/${vars.zarubaId}/roster`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          playerId: vars.playerId,
+          nickname: vars.nickname,
+          remove: vars.remove,
+        }),
+      }),
+    onSuccess: (data) => {
+      qc.setQueryData(["zaruba", "manage"], { zaruba: data.zaruba });
+    },
+  });
+}
+
+/** Attach/detach the stream link; the current staff account gets bound to the zaruba. */
+export function useZarubaStream() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { zarubaId: string; url: string | null }) =>
+      fetchJson<{ zaruba: ZarubaManageState | null }>(`/api/zaruba/${vars.zarubaId}/stream`, {
+        method: "POST",
+        body: JSON.stringify({ url: vars.url }),
+      }),
+    onSuccess: (data) => {
+      qc.setQueryData(["zaruba", "manage"], { zaruba: data.zaruba });
     },
   });
 }

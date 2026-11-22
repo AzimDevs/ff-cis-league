@@ -186,6 +186,14 @@ export interface WidgetGuildCard {
   avgElo: number
 }
 
+/** Стример, привязанный к зарубе по ссылке на трансляцию. */
+export interface ZarubaStreamerChip {
+  id: string
+  nickname: string
+  hasAvatar: boolean
+  avatarVersion: number | null
+}
+
 /** Public zaruba state polled by the OBS widget. */
 export interface ZarubaState {
   id: string
@@ -213,7 +221,9 @@ export interface ZarubaState {
     tpReason: string | null
     endedAt: string
   } | null
-  widget: { accent: string; bg: string }
+  streamUrl: string | null
+  streamer: ZarubaStreamerChip | null
+  widget: { accent: string; bg: string; scale: number }
   updatedAt: string
 }
 
@@ -262,6 +272,8 @@ export interface ZarubaHistoryEntry {
   stage: number
   createdAt: string
   finishedAt: string | null
+  streamUrl: string | null
+  streamer: ZarubaStreamerChip | null
   rooms: ZarubaRoomRow[]
 }
 

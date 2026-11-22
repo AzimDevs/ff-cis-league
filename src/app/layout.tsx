@@ -30,7 +30,7 @@ const tektur = Tektur({
 export const metadata: Metadata = {
   title: "FF CIS LEAGUE — Киберспортивная платформа Free Fire",
   description:
-    "FF CIS LEAGUE (FFCL) — платформа для игроков и стримеров Free Fire: ЭЛО-рейтинг, уровни 1-10, Топ-100, история матчей, гильдии и live-статусы стримеров с YouTube. Регистрируйся, играй, поднимайся в топе.",
+    "FF CIS LEAGUE (FFCL) — платформа для игроков и стримеров Free Fire: ЭЛО-рейтинг, уровни 1-10, Топ-100, история заруб, гильдии и live-статусы стримеров с YouTube. Регистрируйся, играй, поднимайся в топе.",
   keywords: [
     "Free Fire",
     "FFCL",

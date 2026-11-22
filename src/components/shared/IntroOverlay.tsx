@@ -247,7 +247,7 @@ export function IntroOverlay() {
                   <CountUp value={stats?.matches ?? 0} active={scene === 2} />
                 </div>
                 <div className="mt-3 font-display text-[10px] font-bold uppercase tracking-[0.35em] text-muted-foreground">
-                  матчей
+                  заруб
                 </div>
               </div>
             </div>

@@ -125,7 +125,7 @@ export function AdminPanel() {
             Панель администратора
           </DialogTitle>
           <DialogDescription>
-            Управление матчами, новостями, игроками, стримерами, гильдиями и настройками платформы
+            Управление зарубами, новостями, игроками, стримерами, гильдиями и настройками платформы
           </DialogDescription>
         </DialogHeader>
 
@@ -154,7 +154,7 @@ export function AdminPanel() {
             <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6">
               <TabsTrigger value="matches">
                 <Swords className="h-4 w-4" aria-hidden="true" />
-                Матчи
+                Зарубы
               </TabsTrigger>
               <TabsTrigger value="news">
                 <Newspaper className="h-4 w-4" aria-hidden="true" />
@@ -1625,7 +1625,7 @@ function EditGuildForm({
   );
 }
 
-/* ============================== Матчи ============================== */
+/* ============================== Зарубы ============================== */
 
 function MatchesTab() {
   const qc = useQueryClient();
@@ -1670,7 +1670,7 @@ function MatchesTab() {
       });
       qc.invalidateQueries();
       const wName = users.find((u) => u.id === winnerId)?.nickname ?? "";
-      toast.success(`Матч записан: ${wName} забирает ЭЛО`);
+      toast.success(`Заруба записана: ${wName} забирает ЭЛО`);
       setWinnerId("none");
       setLoserId("none");
     } catch (e) {
@@ -1686,7 +1686,7 @@ function MatchesTab() {
         method: "DELETE",
       });
       qc.invalidateQueries();
-      toast.success("Матч удалён, статистика откатана");
+      toast.success("Заруба удалена, статистика откатана");
     } catch (e) {
       onErr(e);
     }
@@ -1697,7 +1697,7 @@ function MatchesTab() {
       <div className="overflow-hidden rounded-md border border-border bg-card">
         <div className="flex h-11 items-center gap-2 border-b border-border px-4">
           <Swords className="h-4 w-4 text-white" aria-hidden="true" />
-          <h3 className="section-title">Записать матч</h3>
+          <h3 className="section-title">Записать зарубу</h3>
         </div>
         <div className="p-4">
           <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
@@ -1708,7 +1708,7 @@ function MatchesTab() {
             <div className="space-y-1.5">
               <Label htmlFor="admin-match-winner">Победитель</Label>
               <Select value={winnerId} onValueChange={setWinnerId}>
-                <SelectTrigger id="admin-match-winner" aria-label="Победитель матча">
+                <SelectTrigger id="admin-match-winner" aria-label="Победитель зарубы">
                   <SelectValue placeholder="Выбери игрока" />
                 </SelectTrigger>
                 <SelectContent className="max-h-60">
@@ -1725,7 +1725,7 @@ function MatchesTab() {
               <Select value={loserId} onValueChange={setLoserId}>
                 <SelectTrigger
                   id="admin-match-loser"
-                  aria-label="Проигравший матча"
+                  aria-label="Проигравший зарубы"
                   aria-invalid={samePlayer}
                 >
                   <SelectValue placeholder="Выбери игрока" />
@@ -1776,13 +1776,13 @@ function MatchesTab() {
               ) : (
                 <Plus className="h-4 w-4" aria-hidden="true" />
               )}
-              Записать матч
+              Записать зарубу
             </Button>
           </div>
         </div>
       </div>
 
-      <div className="section-title mb-1">Последние матчи</div>
+      <div className="section-title mb-1">Последние зарубы</div>
       {isLoading ? (
         <div className="space-y-2">
           <RowSkeleton />
@@ -1792,7 +1792,7 @@ function MatchesTab() {
       ) : matches.length === 0 ? (
         <EmptyState
           icon={Swords}
-          title="Матчей пока нет"
+          title="Заруб пока нет"
           description="Запиши первый заруб через форму выше — статистика обновится автоматически."
         />
       ) : (
@@ -1836,7 +1836,7 @@ function MatchRow({ match, onDelete }: { match: MatchCard; onDelete: () => void 
             variant="ghost"
             size="icon"
             className="shrink-0 text-loss hover:text-loss"
-            aria-label={`Удалить матч ${match.winnerNickname} — ${match.loserNickname}`}
+            aria-label={`Удалить зарубу ${match.winnerNickname} — ${match.loserNickname}`}
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -1844,11 +1844,11 @@ function MatchRow({ match, onDelete }: { match: MatchCard; onDelete: () => void 
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Удалить матч {match.winnerNickname} — {match.loserNickname}?
+              Удалить зарубу {match.winnerNickname} — {match.loserNickname}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               Статистика откатится: победитель потеряет {match.eloDelta} ЭЛО и победу,
-              проигравший вернёт ЭЛО. Серии пересчитаются по истории матчей.
+              проигравший вернёт ЭЛО. Серии пересчитаются по истории заруб.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

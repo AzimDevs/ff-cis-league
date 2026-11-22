@@ -6,20 +6,32 @@ import {
   ArrowLeft,
   Ban,
   Copy,
+  ExternalLink,
   Gamepad2,
   Link2,
   Minus,
+  Pencil,
   Plus,
   Radio,
   RotateCcw,
   Swords,
+  Trash2,
   Trophy,
   TriangleAlert,
   Users,
+  Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import {
   Select,
   SelectContent,
@@ -39,6 +51,8 @@ import {
   useToastError,
   useZarubaManage,
   useZarubaRoomAction,
+  useZarubaRosterEdit,
+  useZarubaStream,
   useZarubaWidgetStyle,
 } from "@/hooks/use-data";
 import { ROOM_WIN_SCORE, TP_REASONS, ZARUBA_FORMATS } from "@/lib/zaruba-constants";
@@ -48,8 +62,9 @@ import type { ZarubaManageState } from "@/lib/types";
 /**
  * Пульт зарубы для стримеров и админов. Гильдии и игроки создаются
  * автоматически из имён, которые вводит стример. Комната 1-на-1 до 4 раундов,
- * счёт можно откатывать, ТП с причинами, история сыгранных комнат под пультом
- * и настройка OBS-виджета с финальной анимацией DOMINATING!
+ * счёт можно откатывать, ТП с причинами, история сыгранных комнат под пультом,
+ * редактирование состава, привязка стрима и настройка OBS-виджета с финальной
+ * анимацией ПОБЕДА!
  */
 export function ZarubaManageSection() {
   const { data: me } = useMe();
@@ -183,8 +198,8 @@ function DominatingOverlay({
         animate={{ scale: 1, rotate: 0, opacity: 1, filter: "blur(0px)" }}
         transition={{ duration: 0.55, ease: [0.16, 1.2, 0.3, 1] }}
       >
-        <span className="bg-gradient-to-b from-[#FFF3B0] via-[#FFD700] to-[#FF8A00] bg-clip-text font-display text-6xl font-black italic tracking-tight text-transparent drop-shadow-[0_0_34px_rgba(255,215,0,0.45)] sm:text-7xl md:text-8xl">
-          DOMINATING!
+        <span className="bg-gradient-to-b from-[#FFF3B0] via-[#FFD700] to-[#FF8A00] bg-clip-text font-display text-6xl font-black tracking-tight text-transparent drop-shadow-[0_0_34px_rgba(255,215,0,0.45)] sm:text-7xl md:text-8xl">
+          ПОБЕДА!
         </span>
       </motion.div>
       <motion.div
@@ -404,7 +419,10 @@ function ZarubaConsole({
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)] xl:items-start">
         <RosterPanel zaruba={z} />
-        <WidgetPanel zaruba={z} />
+        <div className="flex min-w-0 flex-col gap-3">
+          <WidgetPanel zaruba={z} />
+          <StreamPanel zaruba={z} />
+        </div>
       </div>
 
       {/* Отмена */}
@@ -787,6 +805,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
 /* ---------------- Участники ---------------- */
 
 function RosterPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
+  const [editSide, setEditSide] = useState<"A" | "B" | null>(null);
   const sideA = z.players.filter((p) => p.side === "A");
   const sideB = z.players.filter((p) => p.side === "B");
 
@@ -803,14 +822,34 @@ function RosterPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
       }
     >
       <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
-        <RosterSide title={z.guildA.name} players={sideA} stage={z.stage} />
-        <RosterSide title={z.guildB.name} players={sideB} stage={z.stage} />
+        <RosterSide
+          title={z.guildA.name}
+          players={sideA}
+          stage={z.stage}
+          onEdit={() => setEditSide("A")}
+        />
+        <RosterSide
+          title={z.guildB.name}
+          players={sideB}
+          stage={z.stage}
+          onEdit={() => setEditSide("B")}
+        />
       </div>
       <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
-        Игроки записываются автоматически, когда ты вводишь их имена. «Сыграл» —
-        провёл комнату в текущем этапе. ×N — побед в комнатах, ТП — технические
-        поражения. Один игрок — одна комната в этапе.
+        Игроки записываются автоматически, когда ты вводишь их имена. Нажми на
+        название гильдии — можно исправить ник игрока или убрать его из состава.
+        «Сыграл» — провёл комнату в текущем этапе. ×N — побед в комнатах, ТП —
+        технические поражения. Один игрок — одна комната в этапе.
       </p>
+
+      {editSide && (
+        <RosterEditor
+          zaruba={z}
+          side={editSide}
+          open
+          onClose={() => setEditSide(null)}
+        />
+      )}
     </Widget>
   );
 }
@@ -819,16 +858,29 @@ function RosterSide({
   title,
   players,
   stage,
+  onEdit,
 }: {
   title: string;
   players: ZarubaManageState["players"];
   stage: number;
+  onEdit: () => void;
 }) {
   return (
     <div className="min-w-0">
-      <div className="mb-2 truncate font-display text-[12px] font-bold uppercase tracking-wider text-muted-foreground">
-        {title}
-      </div>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`Редактировать состав: ${title}`}
+        className="group mb-2 flex w-full items-center gap-1.5 text-left"
+      >
+        <span className="min-w-0 truncate font-display text-[12px] font-bold uppercase tracking-wider text-muted-foreground transition-colors group-hover:text-foreground">
+          {title}
+        </span>
+        <Pencil
+          aria-hidden="true"
+          className="h-3 w-3 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground"
+        />
+      </button>
       <div
         className="max-h-72 space-y-1 overflow-y-auto pr-1"
         style={{ scrollbarWidth: "thin" }}
@@ -863,6 +915,247 @@ function RosterSide({
         ))}
       </div>
     </div>
+  );
+}
+
+/* ---------------- Редактор состава ---------------- */
+
+function RosterEditor({
+  zaruba: z,
+  side,
+  open,
+  onClose,
+}: {
+  zaruba: ZarubaManageState;
+  side: "A" | "B";
+  open: boolean;
+  onClose: () => void;
+}) {
+  const edit = useZarubaRosterEdit();
+  const toastError = useToastError();
+  // Only the *edited* values live in state; anything else falls back to the
+  // server nickname. Cleared with a render-time reset when the dialog opens.
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const [syncedOpen, setSyncedOpen] = useState(false);
+
+  if (syncedOpen !== open) {
+    setSyncedOpen(open);
+    if (open) setOverrides({});
+  }
+
+  const players = z.players.filter((p) => p.side === side);
+  const guildName = side === "A" ? z.guildA.name : z.guildB.name;
+
+  // Auto-disarm the delete button after a moment.
+  useEffect(() => {
+    if (!armedId) return;
+    const t = setTimeout(() => setArmedId(null), 2500);
+    return () => clearTimeout(t);
+  }, [armedId]);
+
+  function save(p: ZarubaManageState["players"][number]) {
+    const name = (overrides[p.id] ?? p.nickname).trim();
+    if (name === p.nickname || name.length < 2) return;
+    edit.mutate(
+      { zarubaId: z.id, playerId: p.id, nickname: name },
+      { onError: (e) => toastError(e, "Не удалось переименовать") },
+    );
+  }
+
+  function remove(p: ZarubaManageState["players"][number]) {
+    edit.mutate(
+      { zarubaId: z.id, playerId: p.id, remove: true },
+      {
+        onError: (e) => toastError(e, "Не удалось убрать игрока"),
+        onSuccess: () => setArmedId(null),
+      },
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Состав — {guildName}</DialogTitle>
+          <DialogDescription>
+            Исправь ник (Enter — сохранить) или убери игрока, который ещё не
+            сыграл ни одной комнаты.
+          </DialogDescription>
+        </DialogHeader>
+        <div
+          className="max-h-80 space-y-1.5 overflow-y-auto pr-1"
+          style={{ scrollbarWidth: "thin" }}
+        >
+          {players.length === 0 && (
+            <p className="py-6 text-center text-[12px] text-muted-foreground">
+              Состав пуст — игроки появятся, когда ты введёшь их имена в комнате.
+            </p>
+          )}
+          {players.map((p) => {
+            const armed = armedId === p.id;
+            return (
+              <div key={p.id} className="flex items-center gap-2">
+                <Input
+                  value={overrides[p.id] ?? p.nickname}
+                  onChange={(e) =>
+                    setOverrides((d) => ({ ...d, [p.id]: e.target.value }))
+                  }
+                  onKeyDown={(e) => e.key === "Enter" && save(p)}
+                  onBlur={() => save(p)}
+                  className="h-8 min-w-0 flex-1 text-[13px]"
+                  aria-label={`Ник игрока ${p.nickname}`}
+                />
+                <span
+                  className="shrink-0 tabular-nums text-[11px] text-muted-foreground"
+                  title="ЭЛО"
+                >
+                  {p.elo}
+                </span>
+                <Button
+                  variant={armed ? "destructive" : "ghost"}
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  disabled={edit.isPending}
+                  aria-label={armed ? `Точно убрать ${p.nickname}` : `Убрать игрока ${p.nickname}`}
+                  title={armed ? "Нажми ещё раз для удаления" : "Убрать из состава"}
+                  onClick={() => (armed ? remove(p) : setArmedId(p.id))}
+                >
+                  <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Ник меняется по всей платформе: в истории комнат, на карточке игрока и
+          в виджете OBS. Удалить можно только того, кто ещё не сыграл комнат.
+        </p>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ---------------- Стрим зарубы ---------------- */
+
+function StreamPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
+  const stream = useZarubaStream();
+  const toastError = useToastError();
+  const [url, setUrl] = useState(z.streamUrl ?? "");
+  const [synced, setSynced] = useState({ id: z.id, url: z.streamUrl ?? "" });
+
+  // Re-sync the input when the server-side link changes (render-time reset).
+  if (synced.id !== z.id || synced.url !== (z.streamUrl ?? "")) {
+    setSynced({ id: z.id, url: z.streamUrl ?? "" });
+    setUrl(z.streamUrl ?? "");
+  }
+
+  function save() {
+    const clean = url.trim();
+    if (clean === (z.streamUrl ?? "")) return;
+    stream.mutate(
+      { zarubaId: z.id, url: clean === "" ? null : clean },
+      { onError: (e) => toastError(e, "Не удалось сохранить ссылку") },
+    );
+  }
+
+  function clear() {
+    setUrl("");
+    stream.mutate(
+      { zarubaId: z.id, url: null },
+      { onError: (e) => toastError(e, "Не удалось убрать ссылку") },
+    );
+  }
+
+  const hasStream = Boolean(z.streamUrl);
+
+  return (
+    <Widget
+      title="Стрим зарубы"
+      ariaLabel="Ссылка на трансляцию зарубы"
+      className="min-w-0"
+      action={
+        <Video aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground/60" />
+      }
+    >
+      <div className="space-y-3 p-4">
+        {hasStream ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-black/40 px-3 py-2">
+            {z.streamer && (
+              <PlayerAvatar
+                nickname={z.streamer.nickname}
+                size="sm"
+                playerId={z.streamer.id}
+                hasAvatar={z.streamer.hasAvatar}
+                version={z.streamer.avatarVersion}
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12px] font-semibold">
+                {z.streamer?.nickname ?? "Стример"}
+              </div>
+              <a
+                href={z.streamUrl ?? "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 truncate text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+              >
+                <span className="truncate">{z.streamUrl}</span>
+                <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
+              </a>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 text-[11px]"
+              disabled={stream.isPending}
+              onClick={clear}
+            >
+              Убрать
+            </Button>
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-2">
+          <Input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && save()}
+            placeholder="https://twitch.tv/… или https://youtube.com/…"
+            className="h-9 min-w-0 flex-1 text-[13px]"
+            aria-label="Ссылка на стрим зарубы"
+            inputMode="url"
+          />
+          <Button
+            size="sm"
+            className="h-9 shrink-0"
+            disabled={stream.isPending || url.trim() === (z.streamUrl ?? "")}
+            onClick={save}
+          >
+            {stream.isPending ? "…" : "Сохранить"}
+          </Button>
+        </div>
+
+        <div className="rounded-md border border-border bg-black/30 p-3">
+          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <Video aria-hidden="true" className="h-3 w-3" />
+            Инструкция для стримера
+          </div>
+          <ol className="list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-muted-foreground">
+            <li>Веди счёт зарубы через этот пульт — комната, +/− раунды, ТП.</li>
+            <li>
+              В OBS добавь «Источник — браузер» со ссылкой из блока «Виджет для
+              OBS» (1920×1080), карточки двигаются мышью.
+            </li>
+            <li>Начни трансляцию и вставь её ссылку в поле выше — она сохранится за этой зарубой.</li>
+            <li>
+              Твой ник с аватаром и ссылка появятся в истории во вкладке
+              «Зарубы» — зрители найдут трансляцию и запись.
+            </li>
+          </ol>
+        </div>
+      </div>
+    </Widget>
   );
 }
 
@@ -982,23 +1275,37 @@ function TpHint({ reason }: { reason: string | null }) {
 
 const ACCENT_PRESETS = ["#FFDD00", "#00E5CF", "#22DD55", "#FF2E3E", "#FFFFFF", "#FF8A3D"];
 const BG_PRESETS = ["#000000", "#0B0C0E", "#101216", "transparent"];
+const SCALE_PRESETS = [1, 1.25, 1.5, 1.75, 2, 2.5];
 
 function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const style = useZarubaWidgetStyle();
   const [accent, setAccent] = useState(z.widget.accent);
   const [bg, setBg] = useState(z.widget.bg);
+  const [scale, setScale] = useState(z.widget.scale);
   const [copied, setCopied] = useState<string | null>(null);
-  const [synced, setSynced] = useState({ id: z.id, accent: z.widget.accent, bg: z.widget.bg });
+  const [synced, setSynced] = useState({
+    id: z.id,
+    accent: z.widget.accent,
+    bg: z.widget.bg,
+    scale: z.widget.scale,
+  });
 
   // Re-sync local pickers when the server-side style changes (render-time reset).
   if (
     synced.id !== z.id ||
     synced.accent !== z.widget.accent ||
-    synced.bg !== z.widget.bg
+    synced.bg !== z.widget.bg ||
+    synced.scale !== z.widget.scale
   ) {
-    setSynced({ id: z.id, accent: z.widget.accent, bg: z.widget.bg });
+    setSynced({
+      id: z.id,
+      accent: z.widget.accent,
+      bg: z.widget.bg,
+      scale: z.widget.scale,
+    });
     setAccent(z.widget.accent);
     setBg(z.widget.bg);
+    setScale(z.widget.scale);
   }
 
   const url = useMemo(() => {
@@ -1006,7 +1313,7 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     return `${window.location.origin}/api/zaruba/${z.id}/widget`;
   }, [z.id]);
 
-  function save(next: { accent?: string; bg?: string }) {
+  function save(next: { accent?: string; bg?: string; scale?: number }) {
     style.mutate({ zarubaId: z.id, ...next });
   }
 
@@ -1109,6 +1416,52 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
           </div>
         </div>
 
+        {/* Масштаб карточек */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="widget-scale">Масштаб карточек (база 1920×1080)</Label>
+            <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
+              ×{scale.toFixed(2)}
+            </span>
+          </div>
+          <Slider
+            id="widget-scale"
+            aria-label="Масштаб карточек виджета"
+            min={0.8}
+            max={2.5}
+            step={0.05}
+            value={[scale]}
+            onValueChange={([v]) => setScale(v)}
+            onValueCommit={([v]) => save({ scale: v })}
+            className="[&_[role=slider]]:h-4 [&_[role=slider]]:w-4"
+          />
+          <div className="flex flex-wrap gap-1">
+            {SCALE_PRESETS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-label={`Масштаб ${v}`}
+                onClick={() => {
+                  setScale(v);
+                  save({ scale: v });
+                }}
+                className={cn(
+                  "rounded border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors",
+                  Math.abs(scale - v) < 0.001
+                    ? "border-white text-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                ×{v}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Ширину каждого блока можно менять прямо в предпросмотре — тяни за
+            уголок в правом нижнем углу карточки.
+          </p>
+        </div>
+
         {/* Ссылка */}
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-black/60 px-3 py-2">
@@ -1155,10 +1508,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и
           анимации победы. Перетаскивай любую карточку мышью прямо в
-          предпросмотре или в OBS (режим «Взаимодействие») — позиции
-          сохраняются. Наведи курсор на источник или нажми P — панель
-          включения виджетов, R — сброс позиций. Всё обновляется в реальном
-          времени: BOOYAH! за комнату и финальное DOMINATING!
+          предпросмотре или в OBS (режим «Взаимодействие») — позиции и размеры
+          сохраняются. Наведи курсор на источник или нажми P — панель включения
+          виджетов, R — сброс. Всё обновляется в реальном времени: ПОБЕДА! за
+          комнату и финальная ПОБЕДА! с золотой карточкой победителя.
         </p>
       </div>
     </Widget>

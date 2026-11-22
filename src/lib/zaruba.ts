@@ -2,6 +2,7 @@
 // ЗАРУБА — guild vs guild, goal 4/6/8/10/12/16. Guilds and players are
 // auto-created from the names the streamer types — no pre-registration.
 import crypto from "crypto";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
 import { eloDeltaForMatch, winrate } from "@/lib/elo";
@@ -261,9 +262,12 @@ async function widgetState(z: {
   roomOpenedAt: Date | null;
   widgetAccent: string;
   widgetBg: string;
+  widgetScale: number;
+  streamUrl: string | null;
+  streamerId: string | null;
   updatedAt: Date;
 }): Promise<ZarubaState> {
-  const [guildA, guildB, lastRoom] = await Promise.all([
+  const [guildA, guildB, lastRoom, streamer] = await Promise.all([
     guildWidgetCard(z.guildAId),
     guildWidgetCard(z.guildBId),
     db.zarubaRoom.findFirst({
@@ -281,6 +285,12 @@ async function widgetState(z: {
         playerB: { select: { nickname: true } },
       },
     }),
+    z.streamerId
+      ? db.user.findUnique({
+          where: { id: z.streamerId },
+          select: { id: true, nickname: true, hasAvatar: true, avatarUpdatedAt: true },
+        })
+      : Promise.resolve(null),
   ]);
 
   const playerA = z.roomPlayerAId ? await playerWidgetCard(z.roomPlayerAId) : null;
@@ -319,7 +329,16 @@ async function widgetState(z: {
             endedAt: lastRoom.createdAt.toISOString(),
           }
         : null,
-    widget: { accent: z.widgetAccent, bg: z.widgetBg },
+    streamUrl: z.streamUrl,
+    streamer: streamer
+      ? {
+          id: streamer.id,
+          nickname: streamer.nickname,
+          hasAvatar: streamer.hasAvatar,
+          avatarVersion: streamer.avatarUpdatedAt ? streamer.avatarUpdatedAt.getTime() : null,
+        }
+      : null,
+    widget: { accent: z.widgetAccent, bg: z.widgetBg, scale: z.widgetScale },
     updatedAt: z.updatedAt.toISOString(),
   };
 }
@@ -599,6 +618,15 @@ async function completeRoom(
           winnerGuildId: winnerSide === "A" ? z.guildAId : z.guildBId,
         },
       });
+      // Авоновость: победа/серия/сенсация пишутся в ленту сами.
+      await createZarubaFinishNews(tx, {
+        winnerGuildId: winnerSide === "A" ? z.guildAId : z.guildBId,
+        loserGuildId: winnerSide === "A" ? z.guildBId : z.guildAId,
+        wScore: winnerSide === "A" ? newScoreA : newScoreB,
+        lScore: winnerSide === "A" ? newScoreB : newScoreA,
+        format: z.format,
+        streamUrl: z.streamUrl,
+      });
       return;
     }
 
@@ -817,16 +845,180 @@ export async function cancelZaruba(zarubaId: string): Promise<void> {
   });
 }
 
+/* ---------------- Авоновости + стрим + состав ---------------- */
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+/** Авоновость по итогам зарубы: победа, серия побед или сенсация по ЭЛО. */
+async function createZarubaFinishNews(
+  tx: Prisma.TransactionClient,
+  input: {
+    winnerGuildId: string;
+    loserGuildId: string;
+    wScore: number;
+    lScore: number;
+    format: number;
+    streamUrl: string | null;
+  },
+): Promise<void> {
+  const [wG, lG] = await Promise.all([
+    tx.guild.findUnique({
+      where: { id: input.winnerGuildId },
+      select: { name: true, members: { select: { elo: true } } },
+    }),
+    tx.guild.findUnique({
+      where: { id: input.loserGuildId },
+      select: { name: true, members: { select: { elo: true } } },
+    }),
+  ]);
+  const wName = wG?.name ?? "Гильдия";
+  const lName = lG?.name ?? "Гильдия";
+  const avg = (arr: Array<{ elo: number }>) =>
+    arr.length ? Math.round(arr.reduce((s, m) => s + m.elo, 0) / arr.length) : 0;
+  const wElo = avg(wG?.members ?? []);
+  const lElo = avg(lG?.members ?? []);
+
+  // Серия побед с учётом только что выигранной зарубы.
+  const recent = await tx.zaruba.findMany({
+    where: {
+      status: "finished",
+      OR: [{ guildAId: input.winnerGuildId }, { guildBId: input.winnerGuildId }],
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { winnerGuildId: true },
+    take: 100,
+  });
+  let streak = 0;
+  for (const r of recent) {
+    if (r.winnerGuildId === input.winnerGuildId) streak += 1;
+    else break;
+  }
+
+  const upset = wElo > 0 && lElo > 0 && wElo + 50 < lElo;
+  const score = `${input.wScore}:${input.lScore}`;
+  const streamPart = input.streamUrl ? ` Стрим: ${input.streamUrl}` : "";
+
+  let tag = "NEWS";
+  let title = `${wName} побеждает ${lName} — ${score}`;
+  if (upset) {
+    tag = "UPSET";
+    title = `Сенсация: ${wName} обыгрывает ${lName} — ${score}`;
+  } else if (streak >= 2) {
+    tag = "STREAK";
+    title = `${wName} берёт ${streak} ${plural(streak, "победу", "победы", "побед")} подряд`;
+  }
+
+  const body =
+    `Заруба ${input.format}v${input.format} завершена: ${wName} ${score} ${lName}.` +
+    `${streamPart} Полная история — во вкладке «Зарубы».`;
+
+  await tx.news.create({ data: { tag, title, body } });
+}
+
+/** Привязать/убрать ссылку на стрим. Аккаунт того, кто сохранил, пишется в историю. */
+export async function setZarubaStream(
+  zarubaId: string,
+  userId: string,
+  url: string | null,
+): Promise<void> {
+  const z = await db.zaruba.findUnique({ where: { id: zarubaId }, select: { id: true } });
+  if (!z) throw new Error("Заруба не найдена");
+
+  if (url === null || url.trim() === "") {
+    await db.zaruba.update({
+      where: { id: zarubaId },
+      data: { streamUrl: null, streamerId: null },
+    });
+    return;
+  }
+
+  const clean = url.trim();
+  if (!/^https?:\/\/\S{3,200}$/i.test(clean)) {
+    throw new Error("Ссылка должна начинаться с http:// или https://");
+  }
+  await db.zaruba.update({
+    where: { id: zarubaId },
+    data: { streamUrl: clean, streamerId: userId },
+  });
+}
+
+/** Переименовать карточку игрока (ник меняется по всей платформе). */
+export async function renameZarubaPlayer(
+  zarubaId: string,
+  playerId: string,
+  nickname: string,
+): Promise<void> {
+  const name = nickname.trim();
+  if (name.length < 2 || name.length > 16) {
+    throw new Error("Ник: от 2 до 16 символов");
+  }
+  const player = await db.zarubaPlayer.findFirst({
+    where: { id: playerId, zarubaId },
+    select: { userId: true },
+  });
+  if (!player) throw new Error("Игрок не найден в составе");
+  try {
+    await db.user.update({ where: { id: player.userId }, data: { nickname: name } });
+  } catch {
+    throw new Error("Такой ник уже занят");
+  }
+}
+
+/** Убрать игрока из состава. Тех, кто уже сыграл комнаты, удалить нельзя. */
+export async function removeZarubaPlayer(
+  zarubaId: string,
+  playerId: string,
+): Promise<void> {
+  const player = await db.zarubaPlayer.findFirst({
+    where: { id: playerId, zarubaId },
+    select: { id: true, userId: true },
+  });
+  if (!player) throw new Error("Игрок не найден в составе");
+
+  const played = await db.zarubaRoom.count({
+    where: { zarubaId, OR: [{ playerAId: player.userId }, { playerBId: player.userId }] },
+  });
+  if (played > 0) {
+    throw new Error("Игрок уже сыграл комнаты — удалить его нельзя");
+  }
+
+  // Если игрок прямо сейчас сидит в открытой комнате — выкидываем его из неё.
+  const z = await db.zaruba.findUnique({
+    where: { id: zarubaId },
+    select: { roomPlayerAId: true, roomPlayerBId: true },
+  });
+  if (z && (z.roomPlayerAId === player.userId || z.roomPlayerBId === player.userId)) {
+    await db.zaruba.update({
+      where: { id: zarubaId },
+      data:
+        z.roomPlayerAId === player.userId
+          ? { roomPlayerAId: null, roomScoreA: 0, roomOpenedAt: null }
+          : { roomPlayerBId: null, roomScoreB: 0, roomOpenedAt: null },
+    });
+  }
+
+  await db.zarubaPlayer.delete({ where: { id: player.id } });
+}
+
 export async function updateWidgetStyle(
   zarubaId: string,
-  style: { accent?: string; bg?: string }
+  style: { accent?: string; bg?: string; scale?: number }
 ): Promise<void> {
-  const data: { widgetAccent?: string; widgetBg?: string } = {};
+  const data: { widgetAccent?: string; widgetBg?: string; widgetScale?: number } = {};
   if (style.accent && /^#[0-9A-Fa-f]{6}$/.test(style.accent)) {
     data.widgetAccent = style.accent.toUpperCase();
   }
   if (style.bg && (/^#[0-9A-Fa-f]{6}$/.test(style.bg) || style.bg === "transparent")) {
     data.widgetBg = style.bg;
+  }
+  if (typeof style.scale === "number" && Number.isFinite(style.scale)) {
+    data.widgetScale = Math.min(2.5, Math.max(0.5, Math.round(style.scale * 20) / 20));
   }
   await db.zaruba.update({ where: { id: zarubaId }, data });
 }
@@ -843,6 +1035,9 @@ export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]
     include: {
       guildA: { select: { id: true, name: true } },
       guildB: { select: { id: true, name: true } },
+      streamer: {
+        select: { id: true, nickname: true, hasAvatar: true, avatarUpdatedAt: true },
+      },
       rooms: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -866,6 +1061,17 @@ export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]
     stage: z.stage,
     createdAt: z.createdAt.toISOString(),
     finishedAt: z.updatedAt.toISOString(),
+    streamUrl: z.streamUrl,
+    streamer: z.streamer
+      ? {
+          id: z.streamer.id,
+          nickname: z.streamer.nickname,
+          hasAvatar: z.streamer.hasAvatar,
+          avatarVersion: z.streamer.avatarUpdatedAt
+            ? z.streamer.avatarUpdatedAt.getTime()
+            : null,
+        }
+      : null,
     rooms: z.rooms.map(roomRow),
   }));
 }

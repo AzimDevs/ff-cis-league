@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Radio, Swords } from "lucide-react";
+import { ChevronDown, Radio, Swords, Video } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { RowSkeleton } from "@/components/shared/Skeletons";
 import { TimeAgo } from "@/components/shared/NewsTagBadge";
@@ -11,7 +12,12 @@ import { useZarubaHistory } from "@/hooks/use-data";
 import { useUiStore } from "@/store/ui-store";
 import { cn } from "@/lib/utils";
 import { ROOM_WIN_SCORE } from "@/lib/zaruba-constants";
-import type { ZarubaHistoryEntry, ZarubaRoomRow, ZarubaState } from "@/lib/types";
+import type {
+  ZarubaHistoryEntry,
+  ZarubaRoomRow,
+  ZarubaState,
+  ZarubaStreamerChip,
+} from "@/lib/types";
 
 /**
  * Зарубы — гильдия против гильдии. Наверху живая заруба (если идёт),
@@ -64,6 +70,42 @@ export function MatchesSection() {
   );
 }
 
+/* ---------------- Стример и ссылка на трансляцию ---------------- */
+
+function StreamerChip({
+  url,
+  streamer,
+}: {
+  url: string;
+  streamer: ZarubaStreamerChip | null;
+}) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`Стрим зарубы — ${streamer?.nickname ?? "смотреть"}`}
+      className="flex shrink-0 items-center gap-1.5 rounded border border-border bg-black/40 py-0.5 pl-1 pr-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground transition-colors hover:border-[#FFDD00]/50 hover:text-foreground"
+    >
+      {streamer && (
+        <PlayerAvatar
+          nickname={streamer.nickname}
+          size="sm"
+          className="h-5 w-5"
+          playerId={streamer.id}
+          hasAvatar={streamer.hasAvatar}
+          version={streamer.avatarVersion}
+        />
+      )}
+      <span className="max-w-[110px] truncate sm:max-w-[160px]">
+        {streamer?.nickname ?? "Стрим"}
+      </span>
+      <Video aria-hidden="true" className="h-3 w-3 shrink-0 text-[#FFDD00]" />
+    </a>
+  );
+}
+
 /* ---------------- Живая заруба ---------------- */
 
 function ZarubaLiveCard({ zaruba: z }: { zaruba: ZarubaState }) {
@@ -81,8 +123,11 @@ function ZarubaLiveCard({ zaruba: z }: { zaruba: ZarubaState }) {
           <Radio aria-hidden="true" className="h-3.5 w-3.5 text-[#FFDD00]" />
           Заруба в эфире
         </h2>
-        <span className="ml-auto text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-          цель {z.format} · этап {z.stage}
+        <span className="ml-auto flex items-center gap-2">
+          {z.streamUrl && <StreamerChip url={z.streamUrl} streamer={z.streamer} />}
+          <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+            цель {z.format} · этап {z.stage}
+          </span>
         </span>
       </header>
 
@@ -193,6 +238,7 @@ function ZarubaCard({ zaruba: z }: { zaruba: ZarubaHistoryEntry }) {
         </span>
 
         <span className="flex shrink-0 items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+          {z.streamUrl && <StreamerChip url={z.streamUrl} streamer={z.streamer} />}
           <span className="border border-border px-1.5 py-0.5">{z.format}×{z.format}</span>
           <TimeAgo iso={z.finishedAt ?? z.createdAt} />
           <ChevronDown

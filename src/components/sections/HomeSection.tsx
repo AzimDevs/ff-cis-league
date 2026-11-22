@@ -230,7 +230,7 @@ export function HomeSection({ onNavigate }: { onNavigate: (s: SectionId) => void
           <span className="flex items-center gap-3 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1 tabular-nums">
               <LayoutDashboard className="h-3 w-3 text-white" />
-              {stats.players} игроков · {stats.guilds} гильдий · {stats.matches} матчей
+              {stats.players} игроков · {stats.guilds} гильдий · {stats.matches} заруб
             </span>
             <span className="flex items-center gap-1 tabular-nums">
               <Radio className="h-3 w-3 text-white" />

@@ -15,7 +15,7 @@ export async function PATCH(
   }
   const { id } = await params
 
-  let body: { accent?: string; bg?: string }
+  let body: { accent?: string; bg?: string; scale?: number }
   try {
     body = await req.json()
   } catch {
@@ -23,7 +23,11 @@ export async function PATCH(
   }
 
   try {
-    await updateWidgetStyle(id, { accent: body.accent, bg: body.bg })
+    await updateWidgetStyle(id, {
+      accent: body.accent,
+      bg: body.bg,
+      scale: typeof body.scale === 'number' ? body.scale : undefined,
+    })
   } catch {
     return NextResponse.json({ error: 'Не удалось сохранить стиль' }, { status: 400 })
   }
@@ -49,19 +53,23 @@ const WIDGET_CSS = `
     --accent: #FFDD00;
     --accent-soft: rgba(255,221,0,.14);
     --accent-mid: rgba(255,221,0,.45);
-    --cardbg: rgba(8,10,12,.92);
-    --line: rgba(255,255,255,.16);
+    --cardbg: rgba(10,11,14,.94);
+    --line: rgba(255,255,255,.18);
     --muted: #9BA2AC;
     --bright: #E8EAEE;
+    --wscale: 1.25;
+    --font-display: 'Russo One', 'Chakra Petch', 'Segoe UI', sans-serif;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  /* 1rem scales with the OBS source width: 1rem = 16px at 1920. */
-  html { font-size: .83333vw; }
+  /* 1rem scales with the OBS source width: 1rem = 16px at 1920 (x --wscale). */
+  html { font-size: calc(.83333vw * var(--wscale)); }
   html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
   body {
-    font-family: 'Chakra Petch', 'Segoe UI', sans-serif;
+    font-family: 'Roboto Condensed', 'Chakra Petch', 'Segoe UI', sans-serif;
     color: #F5F6F8;
     user-select: none; -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
   #stage { position: fixed; inset: 0; }
 
@@ -82,6 +90,16 @@ const WIDGET_CSS = `
     to { opacity: 1; transform: none; }
   }
 
+  /* corner resize handle: drag it to change the block width */
+  .rsz {
+    position: absolute; right: 0; bottom: 0; z-index: 3;
+    width: 1.6rem; height: 1.6rem;
+    cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 48%, var(--accent) 50%);
+    opacity: .45;
+  }
+  .rsz:hover { opacity: 1; }
+
   /* default layout (percent coords survive any canvas size) */
   #wg-guildA { left: 9%; top: 4%; width: 32%; }
   #wg-score { left: 43%; top: 4%; width: 14%; }
@@ -101,7 +119,9 @@ const WIDGET_CSS = `
   /* ----- guild card ----- */
   .gcard { padding: .7rem .9rem .75rem; }
   .gname {
-    font-size: 1.45rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    font-family: var(--font-display);
+    font-size: 1.4rem; font-weight: 400; letter-spacing: .05em; text-transform: uppercase;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .gstats {
@@ -141,7 +161,7 @@ const WIDGET_CSS = `
   .scorecard { padding: .7rem .8rem .65rem; text-align: center; }
   .srow { display: flex; align-items: center; justify-content: center; gap: .7rem; }
   .srow .num {
-    flex: 1; font-size: 2.6rem; font-weight: 700; line-height: 1;
+    flex: 1; font-family: var(--font-display); font-size: 2.6rem; font-weight: 400; line-height: 1;
     font-variant-numeric: tabular-nums;
     background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16);
     padding: .3rem 0 .35rem;
@@ -158,7 +178,7 @@ const WIDGET_CSS = `
   /* ----- rounds card (room counter) ----- */
   .roundscard { padding: .6rem .6rem .5rem; text-align: center; background: var(--accent-soft); }
   .roundscard .srow .num {
-    flex: 1; font-size: 1.7rem; font-weight: 700; line-height: 1;
+    flex: 1; font-family: var(--font-display); font-size: 1.7rem; font-weight: 400; line-height: 1;
     font-variant-numeric: tabular-nums;
     background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.14);
     padding: .22rem 0 .26rem;
@@ -180,7 +200,9 @@ const WIDGET_CSS = `
   .pmain { min-width: 0; flex: 1; }
   .prow { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
   .nick {
-    font-size: 1.3rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    font-family: var(--font-display);
+    font-size: 1.25rem; font-weight: 400; letter-spacing: .04em; text-transform: uppercase;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .psub {
@@ -198,7 +220,10 @@ const WIDGET_CSS = `
   .pstat.hot .pv { color: #FFB24A; }
   .pright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
   .elo { text-align: center; padding: .3rem .6rem .35rem; border: 1px solid var(--accent); background: var(--accent-soft); min-width: 4.2rem; }
-  .elo .ev { display: block; font-size: 1.3rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .elo .ev {
+    display: block; font-family: var(--font-display); font-size: 1.25rem; font-weight: 400;
+    line-height: 1.05; font-variant-numeric: tabular-nums;
+  }
   .elo .el { display: block; font-size: .55rem; letter-spacing: .22em; color: var(--accent); margin-top: .05rem; }
   .sparkwrap { height: 1.7rem; opacity: .9; }
 
@@ -214,8 +239,9 @@ const WIDGET_CSS = `
   }
   .ribbon {
     position: absolute; top: 0; right: 0; z-index: 2;
-    font-size: .6rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase;
-    padding: .2rem .5rem .22rem; background: #FFD700; color: #141414;
+    font-family: var(--font-display);
+    font-size: .6rem; font-weight: 400; letter-spacing: .18em; text-transform: uppercase;
+    padding: .24rem .55rem .26rem; background: #FFD700; color: #141414;
   }
 
   /* ----- overlays (BOOYAH / DOMINATING) ----- */
@@ -231,14 +257,16 @@ const WIDGET_CSS = `
   }
   .booyah.show { display: flex; }
   .boo-text {
-    font-size: 4rem; font-weight: 700; font-style: italic; letter-spacing: .04em;
+    font-family: var(--font-display);
+    font-size: 4rem; font-weight: 400; font-style: normal; letter-spacing: .06em;
     background: linear-gradient(180deg, #FFF3B0 0%, var(--accent) 55%, #FF8A00 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent;
     text-shadow: 0 0 2.1rem var(--accent-mid);
     animation: booIn .55s cubic-bezier(.16, 1.2, .3, 1) both;
   }
   .boo-winner {
-    font-size: 1.25rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #22DD55;
+    font-family: var(--font-display);
+    font-size: 1.25rem; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; color: #22DD55;
     text-shadow: 0 0 1.1rem rgba(34,221,85,.5);
     animation: fadeUp .5s .22s ease-out both;
   }
@@ -263,14 +291,16 @@ const WIDGET_CSS = `
   }
   .dominating.show { display: flex; }
   .dom-text {
-    font-size: 5.75rem; font-weight: 700; font-style: italic; letter-spacing: .02em; line-height: 1;
+    font-family: var(--font-display);
+    font-size: 5.5rem; font-weight: 400; font-style: normal; letter-spacing: .04em; line-height: 1;
     background: linear-gradient(180deg, #FFF6C2 0%, #FFD700 40%, #FF7A1A 72%, #E01B1B 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent;
     text-shadow: 0 0 2.5rem rgba(255,190,0,.55), 0 0 5.6rem rgba(255,70,0,.32);
     animation: domIn .7s cubic-bezier(.17,.9,.28,1.04) both, domShake .45s .74s ease-out both;
   }
   .dom-guild {
-    font-size: 2.1rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    font-family: var(--font-display);
+    font-size: 2.1rem; font-weight: 400; letter-spacing: .12em; text-transform: uppercase;
     color: #FFD700; text-shadow: 0 0 1.5rem rgba(255,215,0,.55);
     animation: fadeUp .5s .5s ease-out both;
   }
@@ -325,7 +355,7 @@ function widgetHtml(id: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FFCL Виджет зарубы</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,600;0,700;1,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Roboto+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
 <style>${WIDGET_CSS}</style>
 </head>
 <body>
@@ -336,7 +366,7 @@ function widgetHtml(id: string): string {
       <div class="gstats" id="guildA-l1">—</div>
       <div class="gstats dim" id="guildA-l2">—</div>
     </div>
-  </div></div>
+  </div><div class="rsz"></div></div>
 
   <div class="wg drag" id="wg-score" data-w="score"><div class="wg-in">
     <div class="scorecard">
@@ -347,7 +377,7 @@ function widgetHtml(id: string): string {
       </div>
       <div class="slab" id="score-lab">ЗАГРУЗКА…</div>
     </div>
-  </div></div>
+  </div><div class="rsz"></div></div>
 
   <div class="wg drag" id="wg-guildB" data-w="guildB"><div class="wg-in">
     <div class="gcard" id="guildB-card">
@@ -355,9 +385,9 @@ function widgetHtml(id: string): string {
       <div class="gstats" id="guildB-l1">—</div>
       <div class="gstats dim" id="guildB-l2">—</div>
     </div>
-  </div></div>
+  </div><div class="rsz"></div></div>
 
-  <div class="wg drag" id="wg-playerA" data-w="playerA"><div class="wg-in" id="playerA-holder"></div></div>
+  <div class="wg drag" id="wg-playerA" data-w="playerA"><div class="wg-in" id="playerA-holder"></div><div class="rsz"></div></div>
 
   <div class="wg drag" id="wg-rounds" data-w="rounds"><div class="wg-in">
     <div class="roundscard">
@@ -368,18 +398,18 @@ function widgetHtml(id: string): string {
       </div>
       <div class="slab">РАУНДЫ</div>
     </div>
-  </div></div>
+  </div><div class="rsz"></div></div>
 
-  <div class="wg drag" id="wg-playerB" data-w="playerB"><div class="wg-in" id="playerB-holder"></div></div>
+  <div class="wg drag" id="wg-playerB" data-w="playerB"><div class="wg-in" id="playerB-holder"></div><div class="rsz"></div></div>
 
   <div id="wg-anim" data-w="anim">
     <div class="booyah" id="booyah">
-      <div class="boo-text">BOOYAH!</div>
+      <div class="boo-text">ПОБЕДА!</div>
       <div class="boo-winner" id="booWinner"></div>
       <div class="boo-tp" id="booTp"></div>
     </div>
     <div class="dominating" id="dominating">
-      <div class="dom-text">DOMINATING!</div>
+      <div class="dom-text">ПОБЕДА!</div>
       <div class="dom-guild" id="domGuild"></div>
       <div class="dom-score" id="domScore"></div>
     </div>
@@ -396,7 +426,7 @@ function widgetHtml(id: string): string {
   <label class="prow"><input type="checkbox" data-vis="rounds"><span>Счёт раундов</span></label>
   <label class="prow"><input type="checkbox" data-vis="anim"><span>Анимации победы</span></label>
   <button id="posReset" type="button">Сбросить позиции</button>
-  <div class="phint">Перетаскивай карточки мышью — позиции сохраняются. P — панель, R — сброс позиций. Отдельные источники OBS: ?only=playerA</div>
+  <div class="phint">Перетаскивай карточки мышью, тяни за угол — размер блока. P — панель, R — сброс. Отдельные источники OBS: ?only=playerA</div>
 </div>
 
 <script>
@@ -447,6 +477,8 @@ function widgetHtml(id: string): string {
     '<svg viewBox="0 0 100 100" style="width:100%;height:100%"><circle cx="50" cy="50" r="50" fill="#2A2E34"/><circle cx="50" cy="37" r="16" fill="#5E656F"/><path d="M23 100v-11c0-15 12.1-27 27-27s27 12 27 27v11H23z" fill="#5E656F"/></svg>';
 
   var curAccent = "#FFDD00";
+  var scaleOverride = parseFloat(params.get("scale") || "");
+  if (!scaleOverride || scaleOverride < .5 || scaleOverride > 2.5) scaleOverride = 0;
 
   function sparkline(points, accent) {
     if (!points || points.length < 2) return "";
@@ -469,6 +501,7 @@ function widgetHtml(id: string): string {
   }
 
   var lastBg = "";
+  var lastScale = "";
   function applyStyle(w) {
     if (!w) return;
     var acc = /^#[0-9A-Fa-f]{6}$/.test(w.accent) ? w.accent : "#FFDD00";
@@ -477,9 +510,15 @@ function widgetHtml(id: string): string {
     root.setProperty("--accent", acc);
     root.setProperty("--accent-soft", hexA(acc, .14));
     root.setProperty("--accent-mid", hexA(acc, .45));
+    // Block scale: DB setting (slider on the site) or ?scale= URL override.
+    var sc = scaleOverride || (typeof w.scale === "number" && w.scale >= .5 && w.scale <= 2.5 ? w.scale : 1.25);
+    if (String(sc) !== lastScale) {
+      lastScale = String(sc);
+      root.setProperty("--wscale", String(sc));
+    }
     if (w.bg !== lastBg) {
       lastBg = w.bg;
-      root.setProperty("--cardbg", w.bg === "transparent" ? "rgba(0,0,0,0)" : hexA(w.bg, .92));
+      root.setProperty("--cardbg", w.bg === "transparent" ? "rgba(0,0,0,0)" : hexA(w.bg, .94));
     }
   }
 
@@ -500,10 +539,12 @@ function widgetHtml(id: string): string {
     KEYS.forEach(function (k) {
       var el = byId("wg-" + k);
       var p = positions[k];
-      if (el && p && typeof p.x === "number" && typeof p.y === "number") {
+      if (!el || !p) return;
+      if (typeof p.x === "number" && typeof p.y === "number") {
         el.style.left = p.x + "%";
         el.style.top = p.y + "%";
       }
+      if (typeof p.w === "number") el.style.width = p.w + "%";
     });
   }
   function savePos() { lsSet(POS_KEY, JSON.stringify(positions)); }
@@ -512,7 +553,7 @@ function widgetHtml(id: string): string {
     lsSet(POS_KEY, "{}");
     KEYS.forEach(function (k) {
       var el = byId("wg-" + k);
-      if (el) { el.style.left = ""; el.style.top = ""; }
+      if (el) { el.style.left = ""; el.style.top = ""; el.style.width = ""; }
     });
   }
 
@@ -521,7 +562,7 @@ function widgetHtml(id: string): string {
   var drag = null;
   function bindDrag(el) {
     el.addEventListener("pointerdown", function (e) {
-      if (e.button !== 0 || e.target.closest("#panel")) return;
+      if (e.button !== 0 || e.target.closest("#panel") || e.target.closest(".rsz")) return;
       drag = { el: el, ox: e.clientX - el.offsetLeft, oy: e.clientY - el.offsetTop };
       try { el.setPointerCapture(e.pointerId); } catch (err) {}
       el.classList.add("dragging");
@@ -538,7 +579,9 @@ function widgetHtml(id: string): string {
       y = Math.max(0, Math.min(100 - yPct, y));
       el.style.left = x + "%";
       el.style.top = y + "%";
-      positions[el.getAttribute("data-w")] = { x: x, y: y };
+      positions[el.getAttribute("data-w")] = positions[el.getAttribute("data-w")] || {};
+      positions[el.getAttribute("data-w")].x = x;
+      positions[el.getAttribute("data-w")].y = y;
     });
     function end() {
       if (!drag || drag.el !== el) return;
@@ -549,9 +592,40 @@ function widgetHtml(id: string): string {
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
   }
+
+  /* Corner handle: drag to change the block width (persisted too). */
+  function bindResize(el) {
+    var h = el.querySelector(".rsz");
+    if (!h) return;
+    var rz = null;
+    h.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      var r = stage.getBoundingClientRect();
+      rz = { sx: e.clientX, swPct: el.offsetWidth / r.width * 100 };
+      try { h.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    h.addEventListener("pointermove", function (e) {
+      if (rz === null) return;
+      var r = stage.getBoundingClientRect();
+      var w = Math.max(8, Math.min(95, rz.swPct + (e.clientX - rz.sx) / r.width * 100));
+      el.style.width = w + "%";
+      positions[el.getAttribute("data-w")] = positions[el.getAttribute("data-w")] || {};
+      positions[el.getAttribute("data-w")].w = w;
+    });
+    function end() {
+      if (rz === null) return;
+      rz = null;
+      savePos();
+    }
+    h.addEventListener("pointerup", end);
+    h.addEventListener("pointercancel", end);
+  }
   KEYS.forEach(function (k) {
     var el = byId("wg-" + k);
-    if (el && el.classList.contains("drag")) bindDrag(el);
+    if (!el) return;
+    if (el.classList.contains("drag")) { bindDrag(el); bindResize(el); }
   });
 
   /* ---------- control panel ---------- */

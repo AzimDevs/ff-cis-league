@@ -65,7 +65,7 @@ export function EloChart({
         className="flex items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground"
         style={{ height }}
       >
-        Недостаточно матчей для графика — сыграй зарубы, и кривая ЭЛО появится здесь
+        Недостаточно заруб для графика — сыграй зарубы, и кривая ЭЛО появится здесь
       </div>
     );
   }

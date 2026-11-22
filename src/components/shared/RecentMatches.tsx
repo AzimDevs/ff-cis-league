@@ -60,7 +60,7 @@ export function RecentMatches({ limit = 8 }: { limit?: number }) {
 
   return (
     <section
-      aria-label="Последние матчи"
+      aria-label="Последние зарубы"
       className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-10"
     >
       <div className="mb-6 flex items-center gap-3">
@@ -70,7 +70,7 @@ export function RecentMatches({ limit = 8 }: { limit?: number }) {
             Последние зарубы
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Результаты матчей: победитель забирает ЭЛО, у проигравшего серия обнуляется.
+            Результаты заруб: победитель забирает ЭЛО, у проигравшего серия обнуляется.
           </p>
         </div>
       </div>
@@ -84,7 +84,7 @@ export function RecentMatches({ limit = 8 }: { limit?: number }) {
       ) : matches.length === 0 ? (
         <EmptyState
           icon={Swords}
-          title="Матчей пока не было"
+          title="Заруб пока не было"
           description="Администратор фиксирует результаты зарубов — счёт и ЭЛО обновятся автоматически."
         />
       ) : (

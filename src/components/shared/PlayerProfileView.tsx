@@ -186,7 +186,7 @@ function PlayerProfileBody({
                 label="Винрейт"
                 value={player.winrate === null ? "—" : `${player.winrate}%`}
               />
-              <StatTile label="Матчей" value={totalMatches} />
+              <StatTile label="Заруб" value={totalMatches} />
             </div>
           </div>
         </article>
@@ -257,7 +257,7 @@ function PlayerProfileBody({
         <div className="flex h-9 items-center justify-between border-b border-border bg-accent px-4">
           <span className="section-title text-[10px]">Динамика ЭЛО</span>
           <span className="font-display text-[11px] font-bold text-muted-foreground tabular-nums">
-            {player.elo} ЭЛО · {totalMatches} матчей
+            {player.elo} ЭЛО · {totalMatches} заруб
           </span>
         </div>
         <div className="p-4">
