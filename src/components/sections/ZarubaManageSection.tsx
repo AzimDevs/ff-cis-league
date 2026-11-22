@@ -83,7 +83,8 @@ export function ZarubaManageSection() {
   const [createForId, setCreateForId] = useState<string | null>(null);
   const showCreate = Boolean(zaruba && createForId === zaruba.id);
 
-  // DOMINATING! fires exactly once — when the viewed zaruba flips live -> finished.
+  // Финальная анимация ПОБЕДА! срабатывает ровно один раз — когда просматриваемая
+  // заруба переключается live -> finished.
   // Derived-state adjustment during render (React-recommended pattern).
   if (zaruba) {
     const snap = { id: zaruba.id, status: zaruba.status };
@@ -486,7 +487,7 @@ function FinishedBanner({
       <Trophy aria-hidden="true" className="h-6 w-6 shrink-0 text-[#FFD700]" />
       <div className="min-w-0 flex-1">
         <div className="font-display text-lg font-bold uppercase tracking-wide text-[#FFD700]">
-          {winnerName ? `DOMINATING! Победа — ${winnerName}` : "Заруба отменена без победителя"}
+          {winnerName ? `ПОБЕДА! Забирает — ${winnerName}` : "Заруба отменена без победителя"}
         </div>
         <div className="text-[12px] text-muted-foreground">
           Финальный счёт: {scoreA} : {scoreB}. Результат уже в истории заруб.
@@ -1145,7 +1146,9 @@ function StreamPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
             <li>Веди счёт зарубы через этот пульт — комната, +/− раунды, ТП.</li>
             <li>
               В OBS добавь «Источник — браузер» со ссылкой из блока «Виджет для
-              OBS» (1920×1080), карточки двигаются мышью.
+              OBS» и поставь размер источника ровно 1920×1080 — так картинка
+              будет чёткой. Карточки двигай в предпросмотре на сайте — OBS
+              подхватит раскладку сам.
             </li>
             <li>Начни трансляцию и вставь её ссылку в поле выше — она сохранится за этой зарубой.</li>
             <li>
@@ -1279,9 +1282,9 @@ const SCALE_PRESETS = [1, 1.25, 1.5, 1.75, 2, 2.5];
 
 function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const style = useZarubaWidgetStyle();
-  const [accent, setAccent] = useState(z.widget.accent);
-  const [bg, setBg] = useState(z.widget.bg);
-  const [scale, setScale] = useState(z.widget.scale);
+  const [accent, setAccent] = useState(z.widget.accent ?? "#FFDD00");
+  const [bg, setBg] = useState(z.widget.bg ?? "#000000");
+  const [scale, setScale] = useState<number>(z.widget.scale ?? 1.25);
   const [copied, setCopied] = useState<string | null>(null);
   const [synced, setSynced] = useState({
     id: z.id,
@@ -1312,6 +1315,12 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     if (typeof window === "undefined") return "";
     return `${window.location.origin}/api/zaruba/${z.id}/widget`;
   }, [z.id]);
+  // Предпросмотр = редактор (?edit=1): карточки можно таскать мышью,
+  // раскладка сохраняется на сервере и подхватывается OBS-источниками.
+  const previewUrl = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    return `${window.location.origin}/api/zaruba/${z.id}/widget?edit=1`;
+  }, [z.id]);
 
   function save(next: { accent?: string; bg?: string; scale?: number }) {
     style.mutate({ zarubaId: z.id, ...next });
@@ -1330,10 +1339,10 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   return (
     <Widget title="Виджет для OBS" ariaLabel="Настройка виджета" className="min-w-0">
       <div className="space-y-3 p-4">
-        {/* Предпросмотр */}
+        {/* Предпросмотр = редактор раскладки */}
         <div className="overflow-hidden rounded-md border border-border bg-black">
           <iframe
-            src={url}
+            src={previewUrl}
             title="Предпросмотр виджета зарубы"
             className="aspect-video w-full"
             sandbox="allow-scripts allow-same-origin"
@@ -1456,9 +1465,9 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Ширину каждого блока можно менять прямо в предпросмотре — тяни за
-            уголок в правом нижнем углу карточки.
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Ширину и высоту каждого блока меняй прямо в предпросмотре: тяни за
+            уголок карточки — размер растёт вместе с текстом и остаётся чётким.
           </p>
         </div>
 
@@ -1507,11 +1516,12 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и
-          анимации победы. Перетаскивай любую карточку мышью прямо в
-          предпросмотре или в OBS (режим «Взаимодействие») — позиции и размеры
-          сохраняются. Наведи курсор на источник или нажми P — панель включения
-          виджетов, R — сброс. Всё обновляется в реальном времени: ПОБЕДА! за
-          комнату и финальная ПОБЕДА! с золотой карточкой победителя.
+          анимации победы. Перетаскивай карточки мышью прямо в предпросмотре —
+          позиции и размеры сохраняются на сервере, и OBS подхватывает их за
+          секунду (в самом OBS ничего двигать не нужно). В OBS виден только
+          чистый оверлей — без панелей и уголков. Всё обновляется в реальном
+          времени: ПОБЕДА! за комнату и финальная ПОБЕДА! с золотой карточкой
+          победителя.
         </p>
       </div>
     </Widget>

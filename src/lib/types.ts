@@ -58,10 +58,14 @@ export interface GuildCard {
   name: string
   description: string | null
   membersCount: number
-  totalWins: number
+  /** Победы в зарубах: сколько других гильдий побеждено (не сумма личных побед игроков). */
+  zarubaWins: number
+  /** Всего завершённых заруб с участием гильдии. */
+  zarubaTotal: number
+  /** Текущая серия побед в зарубах. */
+  zarubaStreak: number
   totalElo: number
   avgElo: number
-  bestStreak: number
   rank: number
   members: GuildMemberCard[]
 }
@@ -194,6 +198,16 @@ export interface ZarubaStreamerChip {
   avatarVersion: number | null
 }
 
+/** Раскладка одной карточки OBS-виджета: позиция в %, масштаб и видимость. */
+export interface WidgetLayoutItem {
+  x: number
+  y: number
+  ws: number
+  on: boolean
+}
+
+export type WidgetLayoutMap = Record<string, WidgetLayoutItem>
+
 /** Public zaruba state polled by the OBS widget. */
 export interface ZarubaState {
   id: string
@@ -223,7 +237,13 @@ export interface ZarubaState {
   } | null
   streamUrl: string | null
   streamer: ZarubaStreamerChip | null
-  widget: { accent: string; bg: string; scale: number }
+  widget: {
+    accent: string
+    bg: string
+    scale: number
+    /** Раскладка карточек с сервера — OBS и предпросмотр всегда показывают одно и то же. */
+    layout: WidgetLayoutMap | null
+  }
   updatedAt: string
 }
 

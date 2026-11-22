@@ -28,7 +28,8 @@ import type {
 export function MatchesSection() {
   const { data, isLoading } = useZarubaHistory();
   const zarubas = data?.zarubas ?? [];
-  const live = data?.live ?? null;
+  // Стримеров может быть несколько — показываем все живые зарубы (новые сверху).
+  const lives = data?.lives ?? (data?.live ? [data.live] : []);
 
   return (
     <div className="space-y-3">
@@ -38,7 +39,9 @@ export function MatchesSection() {
         subtitle="Гильдия против гильдии: цель 4, 6, 8, 10, 12 или 16 очков. В комнате двое играют до 4 побед раундов, победитель приносит гильдии очко. Кто первым наберёт цель — забирает зарубу."
       />
 
-      {live && <ZarubaLiveCard zaruba={live} />}
+      {lives.map((z) => (
+        <ZarubaLiveCard key={z.id} zaruba={z} />
+      ))}
 
       {isLoading ? (
         <div

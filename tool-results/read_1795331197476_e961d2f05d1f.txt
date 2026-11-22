@@ -1,0 +1,1078 @@
+     1→// Server-side zaruba logic: rooms, stages, ТП and guild stats.
+     2→// ЗАРУБА — guild vs guild, goal 4/6/8/10/12/16. Guilds and players are
+     3→// auto-created from the names the streamer types — no pre-registration.
+     4→import crypto from "crypto";
+     5→import { Prisma } from "@prisma/client";
+     6→import { db } from "@/lib/db";
+     7→import { hashPassword } from "@/lib/auth";
+     8→import { eloDeltaForMatch, winrate } from "@/lib/elo";
+     9→import {
+    10→  ROOM_WIN_SCORE,
+    11→  TP_REASONS as TP_PRESETS,
+    12→  ZARUBA_FORMATS as FORMATS,
+    13→} from "@/lib/zaruba-constants";
+    14→import type {
+    15→  WidgetGuildCard,
+    16→  WidgetPlayerCard,
+    17→  ZarubaHistoryEntry,
+    18→  ZarubaManageState,
+    19→  ZarubaManagePlayer,
+    20→  ZarubaRoomRow,
+    21→  ZarubaSide,
+    22→  ZarubaState,
+    23→} from "@/lib/types";
+    24→
+    25→export { ROOM_WIN_SCORE };
+    26→
+    27→export const ZARUBA_FORMATS = FORMATS;
+    28→
+    29→/** Preset ТП reasons; the streamer may also type a custom one. */
+    30→export const TP_REASONS = TP_PRESETS;
+    31→
+    32→const sideOf = (s: ZarubaSide) => (s === "A" ? "A" : "B");
+    33→
+    34→/** Trim, collapse spaces, clamp length — common normalization for typed names. */
+    35→function cleanName(raw: string, label: string, min = 2, max = 32): string {
+    36→  const clean = raw.trim().replace(/\s+/g, " ").slice(0, max);
+    37→  if (clean.length < min) {
+    38→    throw new Error(`${label}: минимум ${min} символа`);
+    39→  }
+    40→  return clean;
+    41→}
+    42→
+    43→/* ------------------------------------------------------------------ */
+    44→/* Find-or-create: guilds and players are created once from a name     */
+    45→/* ------------------------------------------------------------------ */
+    46→
+    47→async function findGuildByName(name: string) {
+    48→  const rows = await db.$queryRaw<{ id: string }[]>`
+    49→    SELECT id FROM "Guild" WHERE lower(name) = lower(${name}) LIMIT 1`;
+    50→  if (rows.length === 0) return null;
+    51→  return db.guild.findUnique({ where: { id: rows[0].id } });
+    52→}
+    53→
+    54→/** Guilds are created once: the streamer just types a name. */
+    55→export async function findOrCreateGuild(rawName: string) {
+    56→  const name = cleanName(rawName, "Название гильдии");
+    57→  const existing = await findGuildByName(name);
+    58→  if (existing) return existing;
+    59→  try {
+    60→    return await db.guild.create({ data: { name } });
+    61→  } catch {
+    62→    // Lost a create race — the guild already exists.
+    63→    const again = await findGuildByName(name);
+    64→    if (again) return again;
+    65→    throw new Error("Не удалось создать гильдию");
+    66→  }
+    67→}
+    68→
+    69→async function findUserByName(name: string) {
+    70→  const exact = await db.user.findUnique({ where: { nickname: name } });
+    71→  if (exact) return exact;
+    72→  const rows = await db.$queryRaw<{ id: string }[]>`
+    73→    SELECT id FROM "User" WHERE lower(nickname) = lower(${name}) LIMIT 1`;
+    74→  if (rows.length === 0) return null;
+    75→  return db.user.findUnique({ where: { id: rows[0].id } });
+    76→}
+    77→
+    78→/**
+    79→ * Players are created once too: if there is no card for the typed name,
+    80→ * a fresh one appears with zero stats (no password — it is a stat card).
+    81→ */
+    82→async function findOrCreatePlayer(rawNickname: string) {
+    83→  const nickname = cleanName(rawNickname, "Имя игрока", 2, 24);
+    84→  const existing = await findUserByName(nickname);
+    85→  if (existing) return existing;
+    86→  try {
+    87→    return await db.user.create({
+    88→      data: {
+    89→        nickname,
+    90→        password: hashPassword(crypto.randomBytes(24).toString("hex")),
+    91→        role: "PLAYER",
+    92→      },
+    93→    });
+    94→  } catch {
+    95→    const again = await findUserByName(nickname);
+    96→    if (again) return again;
+    97→    throw new Error("Не удалось создать карточку игрока");
+    98→  }
+    99→}
+   100→
+   101→/* ------------------------------------------------------------------ */
+   102→/* Guild stats for widgets                                             */
+   103→/* ------------------------------------------------------------------ */
+   104→
+   105→export async function guildWidgetCard(guildId: string): Promise<WidgetGuildCard> {
+   106→  const guild = await db.guild.findUnique({
+   107→    where: { id: guildId },
+   108→    select: {
+   109→      id: true,
+   110→      name: true,
+   111→      members: { select: { elo: true } },
+   112→    },
+   113→  });
+   114→
+   115→  const finished = await db.zaruba.findMany({
+   116→    where: {
+   117→      status: "finished",
+   118→      OR: [{ guildAId: guildId }, { guildBId: guildId }],
+   119→    },
+   120→    orderBy: { updatedAt: "desc" },
+   121→    select: { winnerGuildId: true },
+   122→    take: 100,
+   123→  });
+   124→
+   125→  const total = finished.length;
+   126→  const wins = finished.filter((z) => z.winnerGuildId === guildId).length;
+   127→
+   128→  // Streak: consecutive wins from the most recent zaruba.
+   129→  let streak = 0;
+   130→  for (const z of finished) {
+   131→    if (z.winnerGuildId === guildId) streak += 1;
+   132→    else break;
+   133→  }
+   134→
+   135→  const members = guild?.members ?? [];
+   136→  const avgElo =
+   137→    members.length > 0
+   138→      ? Math.round(members.reduce((s, m) => s + m.elo, 0) / members.length)
+   139→      : 0;
+   140→
+   141→  return {
+   142→    id: guildId,
+   143→    name: guild?.name ?? "—",
+   144→    membersCount: members.length,
+   145→    zarubaWins: wins,
+   146→    zarubaTotal: total,
+   147→    winrate: winrate(wins, total - wins),
+   148→    streak,
+   149→    avgElo,
+   150→  };
+   151→}
+   152→
+   153→/* ------------------------------------------------------------------ */
+   154→/* Player widget card (stats + reconstructed ELO curve)                */
+   155→/* ------------------------------------------------------------------ */
+   156→
+   157→export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard | null> {
+   158→  const user = await db.user.findUnique({
+   159→    where: { id: userId },
+   160→    select: {
+   161→      id: true,
+   162→      nickname: true,
+   163→      elo: true,
+   164→      wins: true,
+   165→      losses: true,
+   166→      winStreak: true,
+   167→      hasAvatar: true,
+   168→      avatarUpdatedAt: true,
+   169→      matchesWon: { select: { eloDelta: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 12 },
+   170→      matchesLost: { select: { eloDelta: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 12 },
+   171→    },
+   172→  });
+   173→  if (!user) return null;
+   174→
+   175→  // Reconstruct the ELO curve backwards from the current value.
+   176→  const events = [
+   177→    ...user.matchesWon.map((m) => ({ at: m.createdAt, delta: m.eloDelta, won: true })),
+   178→    ...user.matchesLost.map((m) => ({ at: m.createdAt, delta: m.eloDelta, won: false })),
+   179→  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+   180→
+   181→  let elo = user.elo;
+   182→  const series: number[] = [elo];
+   183→  for (const e of events) {
+   184→    elo += e.won ? -e.delta : e.delta;
+   185→    series.unshift(elo);
+   186→  }
+   187→  const eloHistory = series.slice(-11);
+   188→
+   189→  const levelThresholds = [800, 950, 1100, 1250, 1400, 1550, 1700, 1850, 2000, 2100];
+   190→  let level = 1;
+   191→  for (let i = 0; i < levelThresholds.length; i++) {
+   192→    if (user.elo >= levelThresholds[i]) level = i + 1;
+   193→  }
+   194→
+   195→  const better = await db.user.count({ where: { elo: { gt: user.elo } } });
+   196→
+   197→  return {
+   198→    id: user.id,
+   199→    nickname: user.nickname,
+   200→    elo: user.elo,
+   201→    level,
+   202→    winrate: winrate(user.wins, user.losses),
+   203→    wins: user.wins,
+   204→    losses: user.losses,
+   205→    winStreak: user.winStreak,
+   206→    rank: better === 0 ? 1 : better + 1,
+   207→    hasAvatar: user.hasAvatar,
+   208→    avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
+   209→    eloHistory,
+   210→  };
+   211→}
+   212→
+   213→/* ------------------------------------------------------------------ */
+   214→/* State builders                                                      */
+   215→/* ------------------------------------------------------------------ */
+   216→
+   217→function roomRow(r: {
+   218→  id: string;
+   219→  stage: number;
+   220→  playerAId: string;
+   221→  playerBId: string;
+   222→  scoreA: number;
+   223→  scoreB: number;
+   224→  winnerSide: string;
+   225→  tpPlayerId: string | null;
+   226→  tpReason: string | null;
+   227→  createdAt: Date;
+   228→  playerA: { nickname: string };
+   229→  playerB: { nickname: string };
+   230→}): ZarubaRoomRow {
+   231→  return {
+   232→    id: r.id,
+   233→    stage: r.stage,
+   234→    playerAId: r.playerAId,
+   235→    playerANickname: r.playerA.nickname,
+   236→    playerBId: r.playerBId,
+   237→    playerBNickname: r.playerB.nickname,
+   238→    scoreA: r.scoreA,
+   239→    scoreB: r.scoreB,
+   240→    winnerSide: (r.winnerSide === "B" ? "B" : "A") as ZarubaSide,
+   241→    tpPlayerId: r.tpPlayerId,
+   242→    tpReason: r.tpReason,
+   243→    createdAt: r.createdAt.toISOString(),
+   244→  };
+   245→}
+   246→
+   247→async function widgetState(z: {
+   248→  id: string;
+   249→  status: string;
+   250→  format: number;
+   251→  stage: number;
+   252→  scoreA: number;
+   253→  scoreB: number;
+   254→  guildAId: string;
+   255→  guildBId: string;
+   256→  winnerGuildId: string | null;
+   257→  roomStage: number;
+   258→  roomPlayerAId: string | null;
+   259→  roomPlayerBId: string | null;
+   260→  roomScoreA: number;
+   261→  roomScoreB: number;
+   262→  roomOpenedAt: Date | null;
+   263→  widgetAccent: string;
+   264→  widgetBg: string;
+   265→  widgetScale: number;
+   266→  streamUrl: string | null;
+   267→  streamerId: string | null;
+   268→  updatedAt: Date;
+   269→}): Promise<ZarubaState> {
+   270→  const [guildA, guildB, lastRoom, streamer] = await Promise.all([
+   271→    guildWidgetCard(z.guildAId),
+   272→    guildWidgetCard(z.guildBId),
+   273→    db.zarubaRoom.findFirst({
+   274→      where: { zarubaId: z.id },
+   275→      orderBy: { createdAt: "desc" },
+   276→      select: {
+   277→        id: true,
+   278→        winnerSide: true,
+   279→        tpPlayerId: true,
+   280→        tpReason: true,
+   281→        createdAt: true,
+   282→        playerAId: true,
+   283→        playerBId: true,
+   284→        playerA: { select: { nickname: true } },
+   285→        playerB: { select: { nickname: true } },
+   286→      },
+   287→    }),
+   288→    z.streamerId
+   289→      ? db.user.findUnique({
+   290→          where: { id: z.streamerId },
+   291→          select: { id: true, nickname: true, hasAvatar: true, avatarUpdatedAt: true },
+   292→        })
+   293→      : Promise.resolve(null),
+   294→  ]);
+   295→
+   296→  const playerA = z.roomPlayerAId ? await playerWidgetCard(z.roomPlayerAId) : null;
+   297→  const playerB = z.roomPlayerBId ? await playerWidgetCard(z.roomPlayerBId) : null;
+   298→
+   299→  return {
+   300→    id: z.id,
+   301→    status: z.status === "finished" ? "finished" : "live",
+   302→    format: z.format,
+   303→    stage: z.stage,
+   304→    scoreA: z.scoreA,
+   305→    scoreB: z.scoreB,
+   306→    guildA,
+   307→    guildB,
+   308→    winnerGuildId: z.winnerGuildId,
+   309→    room: {
+   310→      open: Boolean(z.roomPlayerAId && z.roomPlayerBId),
+   311→      stage: z.roomStage,
+   312→      scoreA: z.roomScoreA,
+   313→      scoreB: z.roomScoreB,
+   314→      playerA,
+   315→      playerB,
+   316→    },
+   317→    lastRoom:
+   318→      lastRoom && z.status === "live"
+   319→        ? {
+   320→            id: lastRoom.id,
+   321→            winnerId:
+   322→              lastRoom.winnerSide === "A" ? lastRoom.playerAId : lastRoom.playerBId,
+   323→            winnerNickname:
+   324→              lastRoom.winnerSide === "A"
+   325→                ? lastRoom.playerA.nickname
+   326→                : lastRoom.playerB.nickname,
+   327→            tpPlayerId: lastRoom.tpPlayerId,
+   328→            tpReason: lastRoom.tpReason,
+   329→            endedAt: lastRoom.createdAt.toISOString(),
+   330→          }
+   331→        : null,
+   332→    streamUrl: z.streamUrl,
+   333→    streamer: streamer
+   334→      ? {
+   335→          id: streamer.id,
+   336→          nickname: streamer.nickname,
+   337→          hasAvatar: streamer.hasAvatar,
+   338→          avatarVersion: streamer.avatarUpdatedAt ? streamer.avatarUpdatedAt.getTime() : null,
+   339→        }
+   340→      : null,
+   341→    widget: { accent: z.widgetAccent, bg: z.widgetBg, scale: z.widgetScale },
+   342→    updatedAt: z.updatedAt.toISOString(),
+   343→  };
+   344→}
+   345→
+   346→/** Public state polled by the OBS widget. */
+   347→export async function getZarubaState(zarubaId: string): Promise<ZarubaState | null> {
+   348→  const z = await db.zaruba.findUnique({ where: { id: zarubaId } });
+   349→  if (!z) return null;
+   350→  return widgetState(z);
+   351→}
+   352→
+   353→/** Full state for the manage tab (state + rosters + room history). */
+   354→export async function getZarubaManageState(zarubaId: string): Promise<ZarubaManageState | null> {
+   355→  const z = await db.zaruba.findUnique({ where: { id: zarubaId } });
+   356→  if (!z) return null;
+   357→
+   358→  const state = await widgetState(z);
+   359→
+   360→  const [roster, rooms] = await Promise.all([
+   361→    db.zarubaPlayer.findMany({
+   362→      where: { zarubaId: z.id },
+   363→      orderBy: { id: "asc" },
+   364→      include: { user: { select: { id: true, nickname: true, elo: true } } },
+   365→    }),
+   366→    db.zarubaRoom.findMany({
+   367→      where: { zarubaId: z.id },
+   368→      orderBy: { createdAt: "asc" },
+   369→      include: {
+   370→        playerA: { select: { nickname: true } },
+   371→        playerB: { select: { nickname: true } },
+   372→      },
+   373→    }),
+   374→  ]);
+   375→
+   376→  const players: ZarubaManagePlayer[] = roster.map((p) => ({
+   377→    id: p.id,
+   378→    userId: p.userId,
+   379→    nickname: p.user.nickname,
+   380→    elo: p.user.elo,
+   381→    side: (p.side === "B" ? "B" : "A") as ZarubaSide,
+   382→    playedStage: p.playedStage,
+   383→    roomsWon: p.roomsWon,
+   384→    roomsLost: p.roomsLost,
+   385→    tpCount: p.tpCount,
+   386→  }));
+   387→
+   388→  return { ...state, players, rooms: rooms.map(roomRow) };
+   389→}
+   390→
+   391→/* ------------------------------------------------------------------ */
+   392→/* Mutations                                                           */
+   393→/* ------------------------------------------------------------------ */
+   394→
+   395→/** Create a zaruba: two typed guild names (auto-created) + the goal. */
+   396→export async function createZaruba(input: {
+   397→  guildAName: string;
+   398→  guildBName: string;
+   399→  format: number;
+   400→  createdById: string;
+   401→}): Promise<string> {
+   402→  const nameA = cleanName(input.guildAName, "Название гильдии 1");
+   403→  const nameB = cleanName(input.guildBName, "Название гильдии 2");
+   404→  if (nameA.toLowerCase() === nameB.toLowerCase()) {
+   405→    throw new Error("Гильдии должны быть разными");
+   406→  }
+   407→  if (!ZARUBA_FORMATS.includes(input.format as (typeof ZARUBA_FORMATS)[number])) {
+   408→    throw new Error("Цель зарубы: 4, 6, 8, 10, 12 или 16 очков");
+   409→  }
+   410→
+   411→  const live = await db.zaruba.findFirst({
+   412→    where: { status: "live" },
+   413→    select: { id: true },
+   414→  });
+   415→  if (live) {
+   416→    throw new Error("Сначала заверши или отмени текущую зарубу");
+   417→  }
+   418→
+   419→  const [guildA, guildB] = await Promise.all([
+   420→    findOrCreateGuild(nameA),
+   421→    findOrCreateGuild(nameB),
+   422→  ]);
+   423→
+   424→  const zaruba = await db.zaruba.create({
+   425→    data: {
+   426→      guildAId: guildA.id,
+   427→      guildBId: guildB.id,
+   428→      format: input.format,
+   429→      createdById: input.createdById,
+   430→    },
+   431→  });
+   432→
+   433→  return zaruba.id;
+   434→}
+   435→
+   436→async function loadLive(zarubaId: string) {
+   437→  const z = await db.zaruba.findUnique({ where: { id: zarubaId } });
+   438→  if (!z) throw new Error("Заруба не найдена");
+   439→  if (z.status !== "live") throw new Error("Заруба уже завершена");
+   440→  return z;
+   441→}
+   442→
+   443→/**
+   444→ * Open a room by two typed player names. Missing players get fresh cards
+   445→ * (0 wins, 0 streak) and join the zaruba roster on the typed side.
+   446→ */
+   447→export async function openRoom(
+   448→  zarubaId: string,
+   449→  playerANickname: string,
+   450→  playerBNickname: string
+   451→): Promise<void> {
+   452→  const z = await loadLive(zarubaId);
+   453→  if (z.roomPlayerAId && z.roomPlayerBId) {
+   454→    throw new Error("Комната уже открыта — завершите её сначала");
+   455→  }
+   456→
+   457→  const userA = await findOrCreatePlayer(playerANickname);
+   458→  const userB = await findOrCreatePlayer(playerBNickname);
+   459→  if (userA.id === userB.id) {
+   460→    throw new Error("Нужны два разных игрока — по одному от каждой гильдии");
+   461→  }
+   462→
+   463→  // Roster entries are created on first entry; a player always keeps his side.
+   464→  const ensure = async (userId: string, side: ZarubaSide, guildId: string) => {
+   465→    let row = await db.zarubaPlayer.findUnique({
+   466→      where: { zarubaId_userId: { zarubaId, userId } },
+   467→    });
+   468→    if (!row) {
+   469→      row = await db.zarubaPlayer.create({
+   470→        data: { zarubaId, userId, side: sideOf(side) },
+   471→      });
+   472→    } else if ((row.side === "B" ? "B" : "A") !== side) {
+   473→      throw new Error("Этот игрок уже выступает за другую гильдию в этой зарубе");
+   474→    }
+   475→    // A freshly created card joins the guild it plays for (if it had none).
+   476→    await db.user.updateMany({ where: { id: userId, guildId: null }, data: { guildId } });
+   477→    return row;
+   478→  };
+   479→
+   480→  const [rosterA, rosterB] = await Promise.all([
+   481→    ensure(userA.id, "A", z.guildAId),
+   482→    ensure(userB.id, "B", z.guildBId),
+   483→  ]);
+   484→  if (!rosterA || !rosterB) throw new Error("Не удалось записать игроков");
+   485→
+   486→  // playedStage stores the number of the stage the player last played in:
+   487→  // a player is eligible for the current stage while playedStage < stage.
+   488→  if (rosterA.playedStage >= z.stage) {
+   489→    throw new Error(`${userA.nickname} уже сыграл в этом этапе — жди следующего`);
+   490→  }
+   491→  if (rosterB.playedStage >= z.stage) {
+   492→    throw new Error(`${userB.nickname} уже сыграл в этом этапе — жди следующего`);
+   493→  }
+   494→  // Этап 2 — ничейный тай-брейк: играют только победители первого этапа,
+   495→  // победители гильдий сходятся с победителями соперника (кросс-матчи).
+   496→  if (z.stage === 2) {
+   497→    if (rosterA.roomsWon === 0) {
+   498→      throw new Error(
+   499→        `${userA.nickname} не победил в первом этапе — на этапе 2 играют только победители`
+   500→      );
+   501→    }
+   502→    if (rosterB.roomsWon === 0) {
+   503→      throw new Error(
+   504→        `${userB.nickname} не победил в первом этапе — на этапе 2 играют только победители`
+   505→      );
+   506→    }
+   507→  }
+   508→
+   509→  await db.$transaction([
+   510→    db.zaruba.update({
+   511→      where: { id: zarubaId },
+   512→      data: {
+   513→        roomPlayerAId: userA.id,
+   514→        roomPlayerBId: userB.id,
+   515→        roomScoreA: 0,
+   516→        roomScoreB: 0,
+   517→        roomStage: z.stage,
+   518→        roomOpenedAt: new Date(),
+   519→      },
+   520→    }),
+   521→    db.zarubaPlayer.update({ where: { id: rosterA.id }, data: { playedStage: z.stage } }),
+   522→    db.zarubaPlayer.update({ where: { id: rosterB.id }, data: { playedStage: z.stage } }),
+   523→  ]);
+   524→}
+   525→
+   526→async function completeRoom(
+   527→  zarubaId: string,
+   528→  winnerSide: ZarubaSide,
+   529→  winnerScore: number,
+   530→  loserScore: number,
+   531→  tpPlayerId: string | null,
+   532→  tpReason: string | null
+   533→): Promise<void> {
+   534→  const z = await loadLive(zarubaId);
+   535→  if (!z.roomPlayerAId || !z.roomPlayerBId) throw new Error("Комната не открыта");
+   536→
+   537→  const winnerId = winnerSide === "A" ? z.roomPlayerAId : z.roomPlayerBId;
+   538→  const loserId = winnerSide === "A" ? z.roomPlayerBId : z.roomPlayerAId;
+   539→  const scoreA = winnerSide === "A" ? winnerScore : loserScore;
+   540→  const scoreB = winnerSide === "B" ? winnerScore : loserScore;
+   541→
+   542→  await db.$transaction(async (tx) => {
+   543→    // 1. Room -> history + ELO (same accounting as admin-recorded matches).
+   544→    const [winner, loser] = await Promise.all([
+   545→      tx.user.findUnique({ where: { id: winnerId } }),
+   546→      tx.user.findUnique({ where: { id: loserId } }),
+   547→    ]);
+   548→    if (!winner || !loser) throw new Error("Игрок не найден");
+   549→
+   550→    const delta = eloDeltaForMatch(winner.elo, loser.elo);
+   551→    const match = await tx.match.create({
+   552→      data: {
+   553→        winnerId,
+   554→        loserId,
+   555→        winnerScore,
+   556→        loserScore,
+   557→        eloDelta: delta,
+   558→        winnerStreakBefore: winner.winStreak,
+   559→        loserStreakBefore: loser.winStreak,
+   560→      },
+   561→    });
+   562→
+   563→    await Promise.all([
+   564→      tx.user.update({
+   565→        where: { id: winnerId },
+   566→        data: { wins: { increment: 1 }, elo: { increment: delta }, winStreak: { increment: 1 } },
+   567→      }),
+   568→      tx.user.update({
+   569→        where: { id: loserId },
+   570→        data: { losses: { increment: 1 }, elo: { decrement: delta }, winStreak: 0 },
+   571→      }),
+   572→      tx.zarubaRoom.create({
+   573→        data: {
+   574→          zarubaId,
+   575→          stage: z.roomStage,
+   576→          playerAId: z.roomPlayerAId!,
+   577→          playerBId: z.roomPlayerBId!,
+   578→          scoreA,
+   579→          scoreB,
+   580→          winnerSide: sideOf(winnerSide),
+   581→          tpPlayerId,
+   582→          tpReason,
+   583→          matchId: match.id,
+   584→        },
+   585→      }),
+   586→      tx.zarubaPlayer.updateMany({
+   587→        where: { zarubaId, userId: winnerId },
+   588→        data: { roomsWon: { increment: 1 } },
+   589→      }),
+   590→      tx.zarubaPlayer.updateMany({
+   591→        where: { zarubaId, userId: loserId },
+   592→        data: {
+   593→          roomsLost: { increment: 1 },
+   594→          ...(tpPlayerId ? { tpCount: { increment: 1 } } : {}),
+   595→        },
+   596→      }),
+   597→    ]);
+   598→
+   599→    // 2. Guild score; close the room. Goal reached -> zaruba finished.
+   600→    const newScoreA = z.scoreA + (winnerSide === "A" ? 1 : 0);
+   601→    const newScoreB = z.scoreB + (winnerSide === "B" ? 1 : 0);
+   602→    const roomReset = {
+   603→      roomPlayerAId: null,
+   604→      roomPlayerBId: null,
+   605→      roomScoreA: 0,
+   606→      roomScoreB: 0,
+   607→      roomOpenedAt: null,
+   608→    };
+   609→
+   610→    if (newScoreA >= z.format || newScoreB >= z.format) {
+   611→      await tx.zaruba.update({
+   612→        where: { id: zarubaId },
+   613→        data: {
+   614→          ...roomReset,
+   615→          scoreA: newScoreA,
+   616→          scoreB: newScoreB,
+   617→          status: "finished",
+   618→          winnerGuildId: winnerSide === "A" ? z.guildAId : z.guildBId,
+   619→        },
+   620→      });
+   621→      // Авоновость: победа/серия/сенсация пишутся в ленту сами.
+   622→      await createZarubaFinishNews(tx, {
+   623→        winnerGuildId: winnerSide === "A" ? z.guildAId : z.guildBId,
+   624→        loserGuildId: winnerSide === "A" ? z.guildBId : z.guildAId,
+   625→        wScore: winnerSide === "A" ? newScoreA : newScoreB,
+   626→        lScore: winnerSide === "A" ? newScoreB : newScoreA,
+   627→        format: z.format,
+   628→        streamUrl: z.streamUrl,
+   629→      });
+   630→      return;
+   631→    }
+   632→
+   633→    // 3. Stage advance.
+   634→    //    Этап 1 -> 2: только при ничьей ровно по половине цели (3:3 при цели 6,
+   635→    //    2:2 при цели 4...) — начинается тай-брейк победителей (кросс-матчи).
+   636→    //    Этап 2 -> 3: тай-брейк сыгран — каждый победитель первого этапа провёл
+   637→    //    свой кросс-матч, но цель ещё не достигнута.
+   638→    //    Этап 3+: ротация — все записанные игроки сыграли в текущем этапе.
+   639→    let stageDone = false;
+   640→    if (z.stage === 1) {
+   641→      const half = z.format / 2;
+   642→      stageDone = newScoreA === half && newScoreB === half;
+   643→    } else if (z.stage === 2) {
+   644→      const pendingWinners = await tx.zarubaPlayer.count({
+   645→        where: { zarubaId, roomsWon: { gt: 0 }, playedStage: { lt: 2 } },
+   646→      });
+   647→      stageDone = pendingWinners === 0;
+   648→    } else {
+   649→      const pending = await tx.zarubaPlayer.count({
+   650→        where: { zarubaId, playedStage: { lt: z.stage } },
+   651→      });
+   652→      stageDone = pending === 0;
+   653→    }
+   654→
+   655→    await tx.zaruba.update({
+   656→      where: { id: zarubaId },
+   657→      data: {
+   658→        ...roomReset,
+   659→        scoreA: newScoreA,
+   660→        scoreB: newScoreB,
+   661→        ...(stageDone ? { stage: { increment: 1 } } : {}),
+   662→      },
+   663→    });
+   664→  });
+   665→}
+   666→
+   667→/** +1 rounds up the room at 4; -1 rolls the room score back (never below 0). */
+   668→export async function scoreRound(
+   669→  zarubaId: string,
+   670→  side: ZarubaSide,
+   671→  delta: 1 | -1
+   672→): Promise<void> {
+   673→  const z = await loadLive(zarubaId);
+   674→  if (!z.roomPlayerAId || !z.roomPlayerBId) throw new Error("Комната не открыта");
+   675→
+   676→  if (delta === -1) {
+   677→    const cur = side === "A" ? z.roomScoreA : z.roomScoreB;
+   678→    if (cur <= 0) throw new Error("Счёт и так 0 — откатывать некуда");
+   679→    await db.zaruba.update({
+   680→      where: { id: zarubaId },
+   681→      data: side === "A" ? { roomScoreA: { decrement: 1 } } : { roomScoreB: { decrement: 1 } },
+   682→    });
+   683→    return;
+   684→  }
+   685→
+   686→  if (side === "A") {
+   687→    const next = z.roomScoreA + 1;
+   688→    if (next < ROOM_WIN_SCORE) {
+   689→      await db.zaruba.update({ where: { id: zarubaId }, data: { roomScoreA: next } });
+   690→      return;
+   691→    }
+   692→    await completeRoom(zarubaId, "A", ROOM_WIN_SCORE, z.roomScoreB, null, null);
+   693→  } else {
+   694→    const next = z.roomScoreB + 1;
+   695→    if (next < ROOM_WIN_SCORE) {
+   696→      await db.zaruba.update({ where: { id: zarubaId }, data: { roomScoreB: next } });
+   697→      return;
+   698→    }
+   699→    await completeRoom(zarubaId, "B", z.roomScoreA, ROOM_WIN_SCORE, null, null);
+   700→  }
+   701→}
+   702→
+   703→/**
+   704→ * ТП (technical defeat): the guilty player loses the room, the opponent
+   705→ * gets 1 or 2 penalty rounds (typical 0:1 / 0:2). The reason is stored
+   706→ * and shown in yellow in history.
+   707→ */
+   708→export async function giveTp(
+   709→  zarubaId: string,
+   710→  playerId: string,
+   711→  reason: string,
+   712→  points: 1 | 2
+   713→): Promise<void> {
+   714→  const z = await loadLive(zarubaId);
+   715→  if (!z.roomPlayerAId || !z.roomPlayerBId) throw new Error("Комната не открыта");
+   716→  if (playerId !== z.roomPlayerAId && playerId !== z.roomPlayerBId) {
+   717→    throw new Error("Игрок не в текущей комнате");
+   718→  }
+   719→  if (points !== 1 && points !== 2) throw new Error("Штраф ТП: 1 или 2 раунда");
+   720→  const text = reason.trim().slice(0, 120);
+   721→  if (!text) throw new Error("Укажи причину ТП");
+   722→
+   723→  const winnerSide: ZarubaSide = playerId === z.roomPlayerAId ? "B" : "A";
+   724→  const winnerScore = Math.min(
+   725→    ROOM_WIN_SCORE,
+   726→    (winnerSide === "A" ? z.roomScoreA : z.roomScoreB) + points
+   727→  );
+   728→  const loserScore = winnerSide === "A" ? z.roomScoreB : z.roomScoreA;
+   729→
+   730→  await completeRoom(zarubaId, winnerSide, winnerScore, loserScore, playerId, text);
+   731→}
+   732→
+   733→/**
+   734→ * Undo the last completed room: guild score, room row, ELO, streaks and
+   735→ * win/loss counters all roll back. A zaruba finished by this room reopens.
+   736→ */
+   737→export async function revertLastRoom(zarubaId: string): Promise<void> {
+   738→  const z = await db.zaruba.findUnique({ where: { id: zarubaId } });
+   739→  if (!z) throw new Error("Заруба не найдена");
+   740→
+   741→  const room = await db.zarubaRoom.findFirst({
+   742→    where: { zarubaId },
+   743→    orderBy: { createdAt: "desc" },
+   744→  });
+   745→  if (!room) throw new Error("Откатывать нечего — завершённых комнат ещё нет");
+   746→
+   747→  const winnerId = room.winnerSide === "A" ? room.playerAId : room.playerBId;
+   748→  const loserId = room.winnerSide === "A" ? room.playerBId : room.playerAId;
+   749→
+   750→  await db.$transaction(async (tx) => {
+   751→    // Restore the players' ELO / streaks / counters from the linked match.
+   752→    if (room.matchId) {
+   753→      const match = await tx.match.findUnique({ where: { id: room.matchId } });
+   754→      if (match) {
+   755→        const [w, l] = await Promise.all([
+   756→          tx.user.findUnique({ where: { id: winnerId } }),
+   757→          tx.user.findUnique({ where: { id: loserId } }),
+   758→        ]);
+   759→        if (w && l) {
+   760→          await tx.user.update({
+   761→            where: { id: w.id },
+   762→            data: {
+   763→              wins: Math.max(0, w.wins - 1),
+   764→              elo: Math.max(100, w.elo - match.eloDelta),
+   765→              winStreak: match.winnerStreakBefore,
+   766→            },
+   767→          });
+   768→          await tx.user.update({
+   769→            where: { id: l.id },
+   770→            data: {
+   771→              losses: Math.max(0, l.losses - 1),
+   772→              elo: Math.max(100, l.elo + match.eloDelta),
+   773→              winStreak: match.loserStreakBefore,
+   774→            },
+   775→          });
+   776→        }
+   777→        await tx.match.delete({ where: { id: match.id } });
+   778→      }
+   779→    }
+   780→
+   781→    const [winnerRow, loserRow] = await Promise.all([
+   782→      tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: winnerId } }),
+   783→      tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: loserId } }),
+   784→    ]);
+   785→    // The room was the latest play of both participants: rolling it back makes
+   786→    // them eligible for its stage again (playedStage < room.stage).
+   787→    if (winnerRow) {
+   788→      await tx.zarubaPlayer.update({
+   789→        where: { id: winnerRow.id },
+   790→        data: {
+   791→          roomsWon: Math.max(0, winnerRow.roomsWon - 1),
+   792→          playedStage: Math.max(0, room.stage - 1),
+   793→        },
+   794→      });
+   795→    }
+   796→    if (loserRow) {
+   797→      await tx.zarubaPlayer.update({
+   798→        where: { id: loserRow.id },
+   799→        data: {
+   800→          roomsLost: Math.max(0, loserRow.roomsLost - 1),
+   801→          playedStage: Math.max(0, room.stage - 1),
+   802→          tpCount:
+   803→            room.tpPlayerId === loserId
+   804→              ? Math.max(0, loserRow.tpCount - 1)
+   805→              : loserRow.tpCount,
+   806→        },
+   807→      });
+   808→    }
+   809→
+   810→    const data: {
+   811→      scoreA?: number;
+   812→      scoreB?: number;
+   813→      status?: string;
+   814→      winnerGuildId?: null;
+   815→      stage?: number;
+   816→    } = {};
+   817→    if (room.winnerSide === "A") data.scoreA = Math.max(0, z.scoreA - 1);
+   818→    else data.scoreB = Math.max(0, z.scoreB - 1);
+   819→    // If this room's completion advanced the stage — roll the stage back too.
+   820→    if (z.stage > room.stage) data.stage = room.stage;
+   821→    // If this very room finished the zaruba — reopen it.
+   822→    if (z.status === "finished" && z.winnerGuildId) {
+   823→      data.status = "live";
+   824→      data.winnerGuildId = null;
+   825→    }
+   826→
+   827→    await tx.zaruba.update({ where: { id: zarubaId }, data });
+   828→    await tx.zarubaRoom.delete({ where: { id: room.id } });
+   829→  });
+   830→}
+   831→
+   832→export async function cancelZaruba(zarubaId: string): Promise<void> {
+   833→  const z = await loadLive(zarubaId);
+   834→  await db.zaruba.update({
+   835→    where: { id: zarubaId },
+   836→    data: {
+   837→      status: "finished",
+   838→      winnerGuildId: null,
+   839→      roomPlayerAId: null,
+   840→      roomPlayerBId: null,
+   841→      roomScoreA: 0,
+   842→      roomScoreB: 0,
+   843→      roomOpenedAt: null,
+   844→    },
+   845→  });
+   846→}
+   847→
+   848→/* ---------------- Авоновости + стрим + состав ---------------- */
+   849→
+   850→function plural(n: number, one: string, few: string, many: string): string {
+   851→  const mod10 = n % 10;
+   852→  const mod100 = n % 100;
+   853→  if (mod10 === 1 && mod100 !== 11) return one;
+   854→  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+   855→  return many;
+   856→}
+   857→
+   858→/** Авоновость по итогам зарубы: победа, серия побед или сенсация по ЭЛО. */
+   859→async function createZarubaFinishNews(
+   860→  tx: Prisma.TransactionClient,
+   861→  input: {
+   862→    winnerGuildId: string;
+   863→    loserGuildId: string;
+   864→    wScore: number;
+   865→    lScore: number;
+   866→    format: number;
+   867→    streamUrl: string | null;
+   868→  },
+   869→): Promise<void> {
+   870→  const [wG, lG] = await Promise.all([
+   871→    tx.guild.findUnique({
+   872→      where: { id: input.winnerGuildId },
+   873→      select: { name: true, members: { select: { elo: true } } },
+   874→    }),
+   875→    tx.guild.findUnique({
+   876→      where: { id: input.loserGuildId },
+   877→      select: { name: true, members: { select: { elo: true } } },
+   878→    }),
+   879→  ]);
+   880→  const wName = wG?.name ?? "Гильдия";
+   881→  const lName = lG?.name ?? "Гильдия";
+   882→  const avg = (arr: Array<{ elo: number }>) =>
+   883→    arr.length ? Math.round(arr.reduce((s, m) => s + m.elo, 0) / arr.length) : 0;
+   884→  const wElo = avg(wG?.members ?? []);
+   885→  const lElo = avg(lG?.members ?? []);
+   886→
+   887→  // Серия побед с учётом только что выигранной зарубы.
+   888→  const recent = await tx.zaruba.findMany({
+   889→    where: {
+   890→      status: "finished",
+   891→      OR: [{ guildAId: input.winnerGuildId }, { guildBId: input.winnerGuildId }],
+   892→    },
+   893→    orderBy: { updatedAt: "desc" },
+   894→    select: { winnerGuildId: true },
+   895→    take: 100,
+   896→  });
+   897→  let streak = 0;
+   898→  for (const r of recent) {
+   899→    if (r.winnerGuildId === input.winnerGuildId) streak += 1;
+   900→    else break;
+   901→  }
+   902→
+   903→  const upset = wElo > 0 && lElo > 0 && wElo + 50 < lElo;
+   904→  const score = `${input.wScore}:${input.lScore}`;
+   905→  const streamPart = input.streamUrl ? ` Стрим: ${input.streamUrl}` : "";
+   906→
+   907→  let tag = "NEWS";
+   908→  let title = `${wName} побеждает ${lName} — ${score}`;
+   909→  if (upset) {
+   910→    tag = "UPSET";
+   911→    title = `Сенсация: ${wName} обыгрывает ${lName} — ${score}`;
+   912→  } else if (streak >= 2) {
+   913→    tag = "STREAK";
+   914→    title = `${wName} берёт ${streak} ${plural(streak, "победу", "победы", "побед")} подряд`;
+   915→  }
+   916→
+   917→  const body =
+   918→    `Заруба ${input.format}v${input.format} завершена: ${wName} ${score} ${lName}.` +
+   919→    `${streamPart} Полная история — во вкладке «Зарубы».`;
+   920→
+   921→  await tx.news.create({ data: { tag, title, body } });
+   922→}
+   923→
+   924→/** Привязать/убрать ссылку на стрим. Аккаунт того, кто сохранил, пишется в историю. */
+   925→export async function setZarubaStream(
+   926→  zarubaId: string,
+   927→  userId: string,
+   928→  url: string | null,
+   929→): Promise<void> {
+   930→  const z = await db.zaruba.findUnique({ where: { id: zarubaId }, select: { id: true } });
+   931→  if (!z) throw new Error("Заруба не найдена");
+   932→
+   933→  if (url === null || url.trim() === "") {
+   934→    await db.zaruba.update({
+   935→      where: { id: zarubaId },
+   936→      data: { streamUrl: null, streamerId: null },
+   937→    });
+   938→    return;
+   939→  }
+   940→
+   941→  const clean = url.trim();
+   942→  if (!/^https?:\/\/\S{3,200}$/i.test(clean)) {
+   943→    throw new Error("Ссылка должна начинаться с http:// или https://");
+   944→  }
+   945→  await db.zaruba.update({
+   946→    where: { id: zarubaId },
+   947→    data: { streamUrl: clean, streamerId: userId },
+   948→  });
+   949→}
+   950→
+   951→/** Переименовать карточку игрока (ник меняется по всей платформе). */
+   952→export async function renameZarubaPlayer(
+   953→  zarubaId: string,
+   954→  playerId: string,
+   955→  nickname: string,
+   956→): Promise<void> {
+   957→  const name = nickname.trim();
+   958→  if (name.length < 2 || name.length > 16) {
+   959→    throw new Error("Ник: от 2 до 16 символов");
+   960→  }
+   961→  const player = await db.zarubaPlayer.findFirst({
+   962→    where: { id: playerId, zarubaId },
+   963→    select: { userId: true },
+   964→  });
+   965→  if (!player) throw new Error("Игрок не найден в составе");
+   966→  try {
+   967→    await db.user.update({ where: { id: player.userId }, data: { nickname: name } });
+   968→  } catch {
+   969→    throw new Error("Такой ник уже занят");
+   970→  }
+   971→}
+   972→
+   973→/** Убрать игрока из состава. Тех, кто уже сыграл комнаты, удалить нельзя. */
+   974→export async function removeZarubaPlayer(
+   975→  zarubaId: string,
+   976→  playerId: string,
+   977→): Promise<void> {
+   978→  const player = await db.zarubaPlayer.findFirst({
+   979→    where: { id: playerId, zarubaId },
+   980→    select: { id: true, userId: true },
+   981→  });
+   982→  if (!player) throw new Error("Игрок не найден в составе");
+   983→
+   984→  const played = await db.zarubaRoom.count({
+   985→    where: { zarubaId, OR: [{ playerAId: player.userId }, { playerBId: player.userId }] },
+   986→  });
+   987→  if (played > 0) {
+   988→    throw new Error("Игрок уже сыграл комнаты — удалить его нельзя");
+   989→  }
+   990→
+   991→  // Если игрок прямо сейчас сидит в открытой комнате — выкидываем его из неё.
+   992→  const z = await db.zaruba.findUnique({
+   993→    where: { id: zarubaId },
+   994→    select: { roomPlayerAId: true, roomPlayerBId: true },
+   995→  });
+   996→  if (z && (z.roomPlayerAId === player.userId || z.roomPlayerBId === player.userId)) {
+   997→    await db.zaruba.update({
+   998→      where: { id: zarubaId },
+   999→      data:
+  1000→        z.roomPlayerAId === player.userId
+  1001→          ? { roomPlayerAId: null, roomScoreA: 0, roomOpenedAt: null }
+  1002→          : { roomPlayerBId: null, roomScoreB: 0, roomOpenedAt: null },
+  1003→    });
+  1004→  }
+  1005→
+  1006→  await db.zarubaPlayer.delete({ where: { id: player.id } });
+  1007→}
+  1008→
+  1009→export async function updateWidgetStyle(
+  1010→  zarubaId: string,
+  1011→  style: { accent?: string; bg?: string; scale?: number }
+  1012→): Promise<void> {
+  1013→  const data: { widgetAccent?: string; widgetBg?: string; widgetScale?: number } = {};
+  1014→  if (style.accent && /^#[0-9A-Fa-f]{6}$/.test(style.accent)) {
+  1015→    data.widgetAccent = style.accent.toUpperCase();
+  1016→  }
+  1017→  if (style.bg && (/^#[0-9A-Fa-f]{6}$/.test(style.bg) || style.bg === "transparent")) {
+  1018→    data.widgetBg = style.bg;
+  1019→  }
+  1020→  if (typeof style.scale === "number" && Number.isFinite(style.scale)) {
+  1021→    data.widgetScale = Math.min(2.5, Math.max(0.5, Math.round(style.scale * 20) / 20));
+  1022→  }
+  1023→  await db.zaruba.update({ where: { id: zarubaId }, data });
+  1024→}
+  1025→
+  1026→/* ------------------------------------------------------------------ */
+  1027→/* History                                                             */
+  1028→/* ------------------------------------------------------------------ */
+  1029→
+  1030→export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]> {
+  1031→  const rows = await db.zaruba.findMany({
+  1032→    where: { status: "finished" },
+  1033→    orderBy: { updatedAt: "desc" },
+  1034→    take: limit,
+  1035→    include: {
+  1036→      guildA: { select: { id: true, name: true } },
+  1037→      guildB: { select: { id: true, name: true } },
+  1038→      streamer: {
+  1039→        select: { id: true, nickname: true, hasAvatar: true, avatarUpdatedAt: true },
+  1040→      },
+  1041→      rooms: {
+  1042→        orderBy: { createdAt: "asc" },
+  1043→        include: {
+  1044→          playerA: { select: { nickname: true } },
+  1045→          playerB: { select: { nickname: true } },
+  1046→        },
+  1047→      },
+  1048→    },
+  1049→  });
+  1050→
+  1051→  return rows.map((z) => ({
+  1052→    id: z.id,
+  1053→    format: z.format,
+  1054→    guildAId: z.guildA.id,
+  1055→    guildAName: z.guildA.name,
+  1056→    guildBId: z.guildB.id,
+  1057→    guildBName: z.guildB.name,
+  1058→    scoreA: z.scoreA,
+  1059→    scoreB: z.scoreB,
+  1060→    winnerGuildId: z.winnerGuildId,
+  1061→    stage: z.stage,
+  1062→    createdAt: z.createdAt.toISOString(),
+  1063→    finishedAt: z.updatedAt.toISOString(),
+  1064→    streamUrl: z.streamUrl,
+  1065→    streamer: z.streamer
+  1066→      ? {
+  1067→          id: z.streamer.id,
+  1068→          nickname: z.streamer.nickname,
+  1069→          hasAvatar: z.streamer.hasAvatar,
+  1070→          avatarVersion: z.streamer.avatarUpdatedAt
+  1071→            ? z.streamer.avatarUpdatedAt.getTime()
+  1072→            : null,
+  1073→        }
+  1074→      : null,
+  1075→    rooms: z.rooms.map(roomRow),
+  1076→  }));
+  1077→}
+  1078→

@@ -5,20 +5,27 @@ import { createZaruba, getZarubaHistory, getZarubaManageState, getZarubaState } 
 
 export const dynamic = 'force-dynamic'
 
-/** History of finished zarubas + the live one (public, for the «Зарубы» tab). */
+/**
+ * History of finished zarubas + every live one (public, for the «Зарубы» tab).
+ * Стримеров может быть несколько — каждая ведёт свою зарубу, поэтому live
+ * приходит массивом (новые сверху), а не одной записью.
+ */
 export async function GET() {
-  const live = await db.zaruba.findFirst({
+  const liveRows = await db.zaruba.findMany({
     where: { status: 'live' },
     orderBy: { createdAt: 'desc' },
     select: { id: true },
+    take: 5,
   })
 
-  const [zarubas, liveState] = await Promise.all([
+  const [zarubas, lives] = await Promise.all([
     getZarubaHistory(),
-    live ? getZarubaState(live.id) : Promise.resolve(null),
+    Promise.all(liveRows.map((z) => getZarubaState(z.id))),
   ])
 
-  return NextResponse.json({ zarubas, live: liveState })
+  const liveStates = lives.filter((s): s is NonNullable<typeof s> => s !== null)
+
+  return NextResponse.json({ zarubas, lives: liveStates, live: liveStates[0] ?? null })
 }
 
 /** Create a zaruba: two typed guild names (auto-created) + the goal (staff only). */

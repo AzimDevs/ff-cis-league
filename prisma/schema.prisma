@@ -86,6 +86,9 @@ model Zaruba {
   widgetAccent   String   @default("#FFDD00")
   widgetBg       String   @default("#000000")
   widgetScale    Float    @default(1.25)
+  // Позиции/размер/видимость каждой карточки виджета: JSON {"keys":{"playerA":{"x":3,"y":15,"ws":1,"on":true}}}
+  // Хранится на сервере, чтобы OBS подхватывал раскладку, настроенную в предпросмотре.
+  widgetLayout   String?
   // Стрим зарубы: ссылку оставляет стример или админ, аккаунт привязывается сам
   streamUrl      String?
   streamerId     String?

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireStaff } from '@/lib/auth'
-import { getZarubaManageState, setZarubaStream } from '@/lib/zaruba'
+import { getZarubaManageState, setZarubaStream, zarubaAccess } from '@/lib/zaruba'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +18,11 @@ export async function POST(
     return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
   }
   const { id } = await params
+
+  const access = await zarubaAccess(id, staff)
+  if (!access.ok) {
+    return NextResponse.json({ error: access.message }, { status: access.status })
+  }
 
   let body: { url?: string | null }
   try {

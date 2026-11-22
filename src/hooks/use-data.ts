@@ -17,6 +17,7 @@ import type {
   PublicUser,
   StreamerCard,
   ZarubaHistoryEntry,
+  WidgetLayoutItem,
   ZarubaManageState,
   ZarubaSide,
   ZarubaState,
@@ -156,7 +157,9 @@ export function useZarubaHistory() {
   return useQuery({
     queryKey: ["zaruba", "history"],
     queryFn: () =>
-      fetchJson<{ zarubas: ZarubaHistoryEntry[]; live: ZarubaState | null }>("/api/zaruba"),
+      fetchJson<{ zarubas: ZarubaHistoryEntry[]; lives: ZarubaState[]; live: ZarubaState | null }>(
+        "/api/zaruba",
+      ),
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
   });
@@ -201,13 +204,22 @@ export function useCancelZaruba() {
 export function useZarubaWidgetStyle() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { zarubaId: string; accent?: string; bg?: string; scale?: number }) =>
+    mutationFn: (vars: {
+      zarubaId: string;
+      accent?: string;
+      bg?: string;
+      scale?: number;
+      layout?: { keys?: Record<string, WidgetLayoutItem> };
+      layoutReset?: boolean;
+    }) =>
       fetchJson<{ ok: boolean }>(`/api/zaruba/${vars.zarubaId}/widget`, {
         method: "PATCH",
         body: JSON.stringify({
           accent: vars.accent,
           bg: vars.bg,
           scale: vars.scale,
+          layout: vars.layout,
+          layoutReset: vars.layoutReset,
         }),
       }),
     onSuccess: (_d, vars) => {
@@ -225,6 +237,18 @@ export function useZarubaWidgetStyle() {
                       typeof vars.scale === "number"
                         ? vars.scale
                         : old.zaruba.widget.scale,
+                    layout: vars.layoutReset
+                      ? null
+                      : (() => {
+                          const prev = old.zaruba.widget.layout ?? {};
+                          const next = { ...prev };
+                          if (vars.layout?.keys) {
+                            for (const [k, item] of Object.entries(vars.layout.keys)) {
+                              next[k] = item as WidgetLayoutItem;
+                            }
+                          }
+                          return next;
+                        })(),
                   },
                 },
               }

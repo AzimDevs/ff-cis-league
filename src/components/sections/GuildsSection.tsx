@@ -74,10 +74,10 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
       )}
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label="Победы" value={guild.totalWins} accent="green" />
-        <StatTile label="Сумма ЭЛО" value={guild.totalElo} accent="brand" />
-        <StatTile label="Ср. ЭЛО" value={Math.round(guild.avgElo)} />
-        <StatTile label="Стрик" value={guild.bestStreak} accent="gold" />
+        <StatTile label="Победы в зарубах" value={guild.zarubaWins} accent="green" />
+        <StatTile label="Всего заруб" value={guild.zarubaTotal} accent="brand" />
+        <StatTile label="Сумма ЭЛО" value={guild.totalElo} />
+        <StatTile label="Серия побед" value={guild.zarubaStreak} accent="gold" />
       </div>
 
       <button
@@ -163,7 +163,7 @@ export function GuildsSection() {
       <SectionHeader
         title="Гильдии"
         badge="Сообщество"
-        subtitle="Братства игроков Free Fire: сводная статистика состава, суммарное ЭЛО и место гильдии в рейтинге платформы. Рейтинг гильдий строится по суммарному ЭЛО."
+        subtitle="Братства игроков Free Fire. Победы гильдии — это выигранные зарубы (сколько других гильдий побеждено), а не сумма личных побед игроков. Рейтинг строится по победам в зарубах, затем по суммарному ЭЛО."
       />
 
       {isLoading ? (

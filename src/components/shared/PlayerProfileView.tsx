@@ -194,7 +194,7 @@ function PlayerProfileBody({
         {/* Recent matches */}
         <article className="overflow-hidden rounded-md border border-border bg-card">
           <div className="flex h-9 items-center border-b border-border bg-accent px-4">
-            <span className="section-title text-[10px]">Последние матчи</span>
+            <span className="section-title text-[10px]">Последние зарубы</span>
           </div>
           {matches.length === 0 ? (
             <p className="px-4 py-6 text-center text-xs text-muted-foreground">

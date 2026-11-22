@@ -2,9 +2,9 @@
 // ЗАРУБА — guild vs guild, goal 4/6/8/10/12/16. Guilds and players are
 // auto-created from the names the streamer types — no pre-registration.
 import crypto from "crypto";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Zaruba as DbZaruba } from "@prisma/client";
 import { db } from "@/lib/db";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, type SessionUser } from "@/lib/auth";
 import { eloDeltaForMatch, winrate } from "@/lib/elo";
 import {
   ROOM_WIN_SCORE,
@@ -13,6 +13,8 @@ import {
 } from "@/lib/zaruba-constants";
 import type {
   WidgetGuildCard,
+  WidgetLayoutItem,
+  WidgetLayoutMap,
   WidgetPlayerCard,
   ZarubaHistoryEntry,
   ZarubaManageState,
@@ -30,6 +32,85 @@ export const ZARUBA_FORMATS = FORMATS;
 export const TP_REASONS = TP_PRESETS;
 
 const sideOf = (s: ZarubaSide) => (s === "A" ? "A" : "B");
+
+/* ------------------------------------------------------------------ */
+/* Widget layout: positions/scale/visibility live on the server        */
+/* ------------------------------------------------------------------ */
+
+export const WIDGET_KEYS = [
+  "guildA",
+  "guildB",
+  "score",
+  "playerA",
+  "playerB",
+  "rounds",
+  "anim",
+] as const;
+
+export type WidgetKey = (typeof WIDGET_KEYS)[number];
+
+/** Parse and validate the stored layout JSON (null -> default positions). */
+export function parseWidgetLayout(raw: string | null): WidgetLayoutMap | null {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw) as { keys?: Record<string, unknown> };
+    if (!data || typeof data !== "object" || !data.keys) return null;
+    const keys: WidgetLayoutMap = {};
+    for (const k of WIDGET_KEYS) {
+      const it = data.keys[k] as Partial<WidgetLayoutItem> | undefined;
+      if (!it || typeof it !== "object") continue;
+      keys[k] = {
+        x: clampNum(it.x, 0, 100, 0),
+        y: clampNum(it.y, 0, 100, 0),
+        ws: clampNum(it.ws, 0.4, 3, 1),
+        on: it.on !== false,
+      };
+    }
+    return Object.keys(keys).length > 0 ? keys : null;
+  } catch {
+    return null;
+  }
+}
+
+function clampNum(v: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  return Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
+}
+
+/**
+ * Merge a partial layout patch into the stored one.
+ * reset -> back to the built-in default composition (widgetLayout = null).
+ */
+export async function updateWidgetLayout(
+  zarubaId: string,
+  patch: { keys?: Record<string, Partial<WidgetLayoutItem>>; reset?: boolean },
+): Promise<void> {
+  if (patch.reset) {
+    await db.zaruba.update({ where: { id: zarubaId }, data: { widgetLayout: null } });
+    return;
+  }
+  if (!patch.keys || typeof patch.keys !== "object") return;
+
+  const current = parseWidgetLayout(
+    (await db.zaruba.findUnique({ where: { id: zarubaId }, select: { widgetLayout: true } }))
+      ?.widgetLayout ?? null,
+  );
+  const keys: WidgetLayoutMap = current ? { ...current } : {};
+  for (const [k, item] of Object.entries(patch.keys)) {
+    if (!(WIDGET_KEYS as readonly string[]).includes(k)) continue;
+    const prev: WidgetLayoutItem = keys[k] ?? { x: 0, y: 0, ws: 1, on: true };
+    keys[k] = {
+      x: clampNum(item.x ?? prev.x, 0, 100, prev.x),
+      y: clampNum(item.y ?? prev.y, 0, 100, prev.y),
+      ws: clampNum(item.ws ?? prev.ws, 0.4, 3, prev.ws),
+      on: item.on ?? prev.on,
+    };
+  }
+  await db.zaruba.update({
+    where: { id: zarubaId },
+    data: { widgetLayout: JSON.stringify({ keys }) },
+  });
+}
 
 /** Trim, collapse spaces, clamp length — common normalization for typed names. */
 function cleanName(raw: string, label: string, min = 2, max = 32): string {
@@ -101,6 +182,45 @@ async function findOrCreatePlayer(rawNickname: string) {
 /* ------------------------------------------------------------------ */
 /* Guild stats for widgets                                             */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Победы гильдии — это зарубы, выигранные у ДРУГИХ гильдий,
+ * а не сумма личных побед игроков. Одна выборка — карта для всех гильдий.
+ */
+export async function guildZarubaStats(): Promise<
+  Map<string, { wins: number; total: number; streak: number }>
+> {
+  const rows = await db.zaruba.findMany({
+    where: { status: "finished", winnerGuildId: { not: null } },
+    orderBy: { updatedAt: "desc" },
+    select: { guildAId: true, guildBId: true, winnerGuildId: true },
+    take: 1000,
+  });
+  const map = new Map<string, { wins: number; total: number; streak: number }>();
+  const touch = (id: string) => {
+    let e = map.get(id);
+    if (!e) {
+      e = { wins: 0, total: 0, streak: 0 };
+      map.set(id, e);
+    }
+    return e;
+  };
+  for (const r of rows) {
+    // rows ordered newest-first; streak counts consecutive wins from the top.
+    const a = touch(r.guildAId);
+    const b = touch(r.guildBId);
+    a.total += 1;
+    b.total += 1;
+    if (r.winnerGuildId === r.guildAId) {
+      a.wins += 1;
+      a.streak += 1;
+    } else if (r.winnerGuildId === r.guildBId) {
+      b.wins += 1;
+      b.streak += 1;
+    }
+  }
+  return map;
+}
 
 export async function guildWidgetCard(guildId: string): Promise<WidgetGuildCard> {
   const guild = await db.guild.findUnique({
@@ -263,6 +383,7 @@ async function widgetState(z: {
   widgetAccent: string;
   widgetBg: string;
   widgetScale: number;
+  widgetLayout: string | null;
   streamUrl: string | null;
   streamerId: string | null;
   updatedAt: Date;
@@ -338,7 +459,12 @@ async function widgetState(z: {
           avatarVersion: streamer.avatarUpdatedAt ? streamer.avatarUpdatedAt.getTime() : null,
         }
       : null,
-    widget: { accent: z.widgetAccent, bg: z.widgetBg, scale: z.widgetScale },
+    widget: {
+      accent: z.widgetAccent,
+      bg: z.widgetBg,
+      scale: z.widgetScale,
+      layout: parseWidgetLayout(z.widgetLayout),
+    },
     updatedAt: z.updatedAt.toISOString(),
   };
 }
@@ -408,12 +534,14 @@ export async function createZaruba(input: {
     throw new Error("Цель зарубы: 4, 6, 8, 10, 12 или 16 очков");
   }
 
-  const live = await db.zaruba.findFirst({
-    where: { status: "live" },
+  // У каждого стримера/админа — своя заруба: чужие активные зарубы не мешают
+  // открыть свою (у одного владельца активна только одна).
+  const ownLive = await db.zaruba.findFirst({
+    where: { status: "live", createdById: input.createdById },
     select: { id: true },
   });
-  if (live) {
-    throw new Error("Сначала заверши или отмени текущую зарубу");
+  if (ownLive) {
+    throw new Error("У тебя уже есть активная заруба — заверши или отмени её");
   }
 
   const [guildA, guildB] = await Promise.all([
@@ -438,6 +566,30 @@ async function loadLive(zarubaId: string) {
   if (!z) throw new Error("Заруба не найдена");
   if (z.status !== "live") throw new Error("Заруба уже завершена");
   return z;
+}
+
+export type ZarubaAccess =
+  | { ok: true; zaruba: DbZaruba }
+  | { ok: false; status: 403 | 404; message: string };
+
+/**
+ * Права на конкретную зарубу: админ — ко всем, стример — только к своим
+ * (созданным им или привязанным по ссылке на стрим).
+ */
+export async function zarubaAccess(
+  zarubaId: string,
+  user: SessionUser,
+): Promise<ZarubaAccess> {
+  const z = await db.zaruba.findUnique({ where: { id: zarubaId } });
+  if (!z) return { ok: false, status: 404, message: "Заруба не найдена" };
+  if (user.role !== "ADMIN" && z.createdById !== user.id && z.streamerId !== user.id) {
+    return {
+      ok: false,
+      status: 403,
+      message: "Это заруба другого стримера — доступ есть у её владельца и админа",
+    };
+  }
+  return { ok: true, zaruba: z };
 }
 
 /**

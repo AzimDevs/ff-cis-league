@@ -7,8 +7,9 @@ export const dynamic = 'force-dynamic'
 
 /**
  * Latest zaruba with the full manage payload (staff only).
- * Returns the newest zaruba whatever its status, so the console can show
- * the finished result (and the DOMINATING moment) until a new one starts.
+ * Админ видит последнюю зарубу платформы; стример — только свою
+ * (созданную им или привязанную по ссылке на стрим), чужие зарубы
+ * стримеру не открываются.
  */
 export async function GET() {
   const staff = await requireStaff()
@@ -17,6 +18,10 @@ export async function GET() {
   }
 
   const latest = await db.zaruba.findFirst({
+    where:
+      staff.role === 'ADMIN'
+        ? {}
+        : { OR: [{ createdById: staff.id }, { streamerId: staff.id }] },
     orderBy: { createdAt: 'desc' },
     select: { id: true },
   })
