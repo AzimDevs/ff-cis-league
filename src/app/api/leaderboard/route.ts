@@ -34,5 +34,12 @@ export async function GET() {
     winrate: winrate(u.wins, u.losses),
     hasAvatar: u.hasAvatar,
   }))
-  return NextResponse.json({ players })
+  return NextResponse.json(
+    { players },
+    {
+      headers: {
+        'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=20',
+      },
+    },
+  )
 }

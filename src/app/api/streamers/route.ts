@@ -50,5 +50,12 @@ export async function GET() {
       return (b.subscriberCount ?? 0) - (a.subscriberCount ?? 0)
     })
 
-  return NextResponse.json({ streamers })
+  return NextResponse.json(
+    { streamers },
+    {
+      headers: {
+        'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=20',
+      },
+    },
+  )
 }

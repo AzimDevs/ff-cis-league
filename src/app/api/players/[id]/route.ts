@@ -77,5 +77,9 @@ export async function GET(
   }
 
   const payload: PlayerProfile = { player, matches, eloHistory }
-  return NextResponse.json(payload)
+  return NextResponse.json(payload, {
+    headers: {
+      'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=20',
+    },
+  })
 }
