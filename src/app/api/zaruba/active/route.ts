@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic'
 
 /**
  * Latest zaruba with the full manage payload (staff only).
- * Админ видит последнюю зарубу платформы; стример — только свою
+ * Админ видит свою последнюю зарубу первой, затем последнюю платформы;
+ * стример — только свою
  * (созданную им или привязанную по ссылке на стрим), чужие зарубы
  * стримеру не открываются.
  */
@@ -17,7 +18,15 @@ export async function GET() {
     return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
   }
 
-  const latest = await db.zaruba.findFirst({
+  const own = staff.role === 'ADMIN'
+    ? await db.zaruba.findFirst({
+        where: { OR: [{ createdById: staff.id }, { streamerId: staff.id }] },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      })
+    : null
+
+  const latest = own ?? await db.zaruba.findFirst({
     where:
       staff.role === 'ADMIN'
         ? {}

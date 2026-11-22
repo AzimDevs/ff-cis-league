@@ -32,8 +32,11 @@ export function StreamerAvatar({
   isLive = false,
   className,
 }: StreamerAvatarProps) {
-  const [failed, setFailed] = useState(false);
-  const showImage = Boolean(avatarUrl) && !failed;
+  const [imageState, setImageState] = useState({ source: avatarUrl, failed: false });
+  if (imageState.source !== avatarUrl) {
+    setImageState({ source: avatarUrl, failed: false });
+  }
+  const showImage = Boolean(avatarUrl) && !imageState.failed;
 
   function hueOf(s: string): number {
     let h = 0;
@@ -56,7 +59,7 @@ export function StreamerAvatar({
           alt=""
           loading="lazy"
           draggable={false}
-          onError={() => setFailed(true)}
+          onError={() => setImageState({ source: avatarUrl, failed: true })}
           className={cn(
             "h-full w-full rounded-full bg-black object-cover",
             ring,
