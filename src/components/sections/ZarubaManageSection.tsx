@@ -80,7 +80,7 @@ import type {
 export function ZarubaManageSection() {
   const { data: me } = useMe();
   const isStaff = me?.role === "ADMIN" || me?.role === "STREAMER";
-  const { data, isLoading } = useZarubaManage(isStaff);
+  const { data, isLoading } = useZarubaManage(isStaff, me?.id ?? null);
   const zaruba = data?.zaruba ?? null;
 
   const [celebrate, setCelebrate] = useState<{
@@ -168,7 +168,7 @@ export function ZarubaManageSection() {
 
       {/* Виджет для OBS — всегда под пультом: стабильная ссылка, настройка
           и idle-подписи доступны даже когда активной зарубы нет. */}
-      <WidgetPanel />
+      <WidgetPanel key={me?.id ?? "signed-out"} userId={me?.id ?? null} />
     </div>
   );
 }
@@ -1541,9 +1541,9 @@ function NumField({ label, value, min, max, step, onCommit }: {
   );
 }
 
-function WidgetPanel() {
-  const { data } = useWidgetConfig(true);
-  const patch = useWidgetConfigPatch();
+function WidgetPanel({ userId }: { userId: string | null }) {
+  const { data } = useWidgetConfig(true, userId);
+  const patch = useWidgetConfigPatch(userId);
   const toastError = useToastError();
 
   const config = data?.config;

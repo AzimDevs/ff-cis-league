@@ -170,13 +170,13 @@ export type ZarubaRoomAction =
   | { action: "revert" };
 
 /** Live zaruba with rosters/rooms — manage tab, staff only. */
-export function useZarubaManage(enabled: boolean) {
+export function useZarubaManage(enabled: boolean, userId: string | null) {
   return useQuery({
-    queryKey: ["zaruba", "manage"],
+    queryKey: ["zaruba", "manage", userId],
     queryFn: () => fetchJson<{ zaruba: ZarubaManageState | null }>("/api/zaruba/active"),
     refetchInterval: 3000,
     refetchIntervalInBackground: false,
-    enabled,
+    enabled: enabled && Boolean(userId),
   });
 }
 
@@ -240,12 +240,12 @@ export function useCancelZaruba() {
 /* ---------- личный виджет OBS (стабильная ссылка) ---------- */
 
 /** Персональный виджет + токен стабильной OBS-ссылки + активная заруба. */
-export function useWidgetConfig(enabled: boolean) {
+export function useWidgetConfig(enabled: boolean, userId: string | null) {
   return useQuery({
-    queryKey: ["widget", "config"],
+    queryKey: ["widget", "config", userId],
     queryFn: () => fetchJson<WidgetConfigState>("/api/widget/config"),
     refetchInterval: 5000,
-    enabled,
+    enabled: enabled && Boolean(userId),
   });
 }
 
@@ -254,7 +254,7 @@ export function useWidgetConfig(enabled: boolean) {
  * раскладка карточек, idle-подписи. Всё живёт на пользователе —
  * настройки переживают зарубы, OBS подхватывает за секунду.
  */
-export function useWidgetConfigPatch() {
+export function useWidgetConfigPatch(userId: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (vars: {
@@ -281,7 +281,7 @@ export function useWidgetConfigPatch() {
         }),
       }),
     onSuccess: (data) => {
-      qc.setQueryData(["widget", "config"], (old: WidgetConfigState | undefined) =>
+        qc.setQueryData(["widget", "config", userId], (old: WidgetConfigState | undefined) =>
         old ? { ...old, config: data.config } : old
       );
     },
@@ -301,9 +301,7 @@ export function useZarubaRosterEdit() {
           remove: vars.remove,
         }),
       }),
-    onSuccess: (data) => {
-      qc.setQueryData(["zaruba", "manage"], { zaruba: data.zaruba });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["zaruba", "manage"] }),
   });
 }
 
@@ -316,9 +314,7 @@ export function useZarubaStream() {
         method: "POST",
         body: JSON.stringify({ url: vars.url }),
       }),
-    onSuccess: (data) => {
-      qc.setQueryData(["zaruba", "manage"], { zaruba: data.zaruba });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["zaruba", "manage"] }),
   });
 }
 
@@ -393,12 +389,12 @@ export function useSetStreamerEffect() {
 }
 
 /** Current card effect of the logged-in streamer (null when none). */
-export function useStreamerEffect(enabled: boolean) {
+export function useStreamerEffect(enabled: boolean, userId: string | null) {
   return useQuery({
-    queryKey: ["streamers", "effect"],
+    queryKey: ["streamers", "effect", userId],
     queryFn: () =>
       fetchJson<{ effect: string | null; linked: boolean }>("/api/streamers/effect"),
-    enabled,
+    enabled: enabled && Boolean(userId),
   });
 }
 

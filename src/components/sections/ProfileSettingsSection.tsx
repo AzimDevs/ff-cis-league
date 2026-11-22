@@ -46,7 +46,10 @@ function LockedNote({ text }: { text: string }) {
 function EffectsBlock() {
   const { data: me } = useMe();
   const canSetEffect = me?.role === "STREAMER" || me?.role === "ADMIN";
-  const { data: current, isLoading: effectLoading } = useStreamerEffect(canSetEffect);
+  const { data: current, isLoading: effectLoading } = useStreamerEffect(
+    canSetEffect,
+    me?.id ?? null,
+  );
   const setEffect = useSetStreamerEffect();
   const toastError = useToastError();
   const activeKey = current?.effect ?? null;
