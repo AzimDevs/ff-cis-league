@@ -5,6 +5,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // Roles: ADMIN | PLAYER | STREAMER
@@ -17,12 +18,17 @@ model User {
   losses    Int       @default(0)
   elo       Int       @default(800)
   winStreak Int       @default(0)
+  headshots Int       @default(0)
   // Device platform the player competes from: "android" | "ios" | "emulator" | null
   platform  String?
   // Custom avatar as a data URL (base64). null -> default "donut" placeholder.
   avatarUrl       String?
   hasAvatar       Boolean   @default(false)
   avatarUpdatedAt DateTime?
+  bannerUrl       String?
+  bannerUpdatedAt DateTime?
+  widgetToken     String?   @unique
+  widgetCfg       String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   guildId   String?
@@ -71,8 +77,10 @@ model Zaruba {
   scoreA       Int       @default(0)
   scoreB       Int       @default(0)
   guildAId     String
+  guildANameSnapshot String?
   guildA       Guild     @relation("ZarubaGuildA", fields: [guildAId], references: [id], onDelete: Cascade)
   guildBId     String
+  guildBNameSnapshot String?
   guildB       Guild     @relation("ZarubaGuildB", fields: [guildBId], references: [id], onDelete: Cascade)
   winnerGuildId String?
   // Открытая комната (сейчас играет)
@@ -81,11 +89,14 @@ model Zaruba {
   roomPlayerBId  String?
   roomScoreA     Int      @default(0)
   roomScoreB     Int      @default(0)
+  roomHsA        Int      @default(0)
+  roomHsB        Int      @default(0)
   roomOpenedAt   DateTime?
   // Оформление OBS-виджета
   widgetAccent   String   @default("#FFDD00")
   widgetBg       String   @default("#000000")
   widgetScale    Float    @default(1.25)
+  widgetLayout   String?
   // Стрим зарубы: ссылку оставляет стример или админ, аккаунт привязывается сам
   streamUrl      String?
   streamerId     String?
@@ -106,11 +117,15 @@ model ZarubaRoom {
   zaruba     Zaruba   @relation(fields: [zarubaId], references: [id], onDelete: Cascade)
   stage      Int      @default(1)
   playerAId  String
+  playerASnapshot String?
   playerA    User     @relation("ZarubaRoomA", fields: [playerAId], references: [id], onDelete: Cascade)
   playerBId  String
+  playerBSnapshot String?
   playerB    User     @relation("ZarubaRoomB", fields: [playerBId], references: [id], onDelete: Cascade)
   scoreA     Int      @default(0)
   scoreB     Int      @default(0)
+  hsA        Int      @default(0)
+  hsB        Int      @default(0)
   winnerSide String   // "A" | "B"
   tpPlayerId String?  // кто получил ТП (техническое поражение)
   tpReason   String?
@@ -148,9 +163,12 @@ model Streamer {
   liveTitle       String?
   thumbnailUrl    String?
   liveVideoId     String?
+  latestStreamTitle    String?
+  latestStreamVideoId  String?
   // Viewer contact: "whatsapp" (phone digits) | "telegram" (username) | null
   contactType     String?
   contactValue    String?
+  effect          String?
   lastCheckedAt   DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

@@ -41,10 +41,15 @@ async function upsertUser(data: {
 }
 
 async function main() {
+  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD
+  if (!adminPassword || adminPassword.length < 12) {
+    throw new Error('Set ADMIN_INITIAL_PASSWORD to a password of at least 12 characters before seeding.')
+  }
+
   // ---- Admin ----
   const admin = await upsertUser({
     nickname: 'ADMIN',
-    password: 'ffcl-admin-2026',
+    password: adminPassword,
     role: 'ADMIN',
     elo: 2400,
     wins: 120,
@@ -65,6 +70,11 @@ async function main() {
     update: {},
     create: { key: 'contacts', value: defaultContacts },
   })
+
+  if (process.env.SEED_DEMO_DATA !== 'true') {
+    console.log(`Seed done. Admin: ${admin.nickname}. Demo data skipped.`)
+    return
+  }
 
   // ---- Demo players (so the top-100 / guilds look alive out of the box) ----
   const demoPlayers = [

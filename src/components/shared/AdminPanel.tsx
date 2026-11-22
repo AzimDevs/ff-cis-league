@@ -68,29 +68,30 @@ import { StreamerAvatar } from "@/components/shared/StreamerAvatar";
 import { RoleBadge } from "@/components/shared/RoleBadge";
 import { RowSkeleton } from "@/components/shared/Skeletons";
 import {
-  useAdminMatches,
   useAdminNews,
   useAdminSettings,
   useAdminStreamers,
   useAdminUsers,
+  useAdminZarubaHistory,
   useChangePassword,
   useGuilds,
   useMe,
   useToastError,
 } from "@/hooks/use-data";
 import { fetchJson } from "@/lib/api-client";
-import { fileToAvatarDataUrl } from "@/lib/avatar-client";
+import { fileToBannerDataUrl } from "@/lib/avatar-client";
 import { CONTACT_LABELS } from "@/lib/defaults";
+import { isPlayerPlatform, PLATFORMS, platformLabel, type PlayerPlatform } from "@/lib/platform";
 import type {
   AdminStreamerRow,
   AdminUserRow,
   DeveloperContacts,
   GuildCard,
-  MatchCard,
   NewsCard,
   NewsTag,
   PublicUser,
   Role,
+  ZarubaHistoryEntry,
 } from "@/lib/types";
 import { cn, streamerContactHref } from "@/lib/utils";
 import { validateNickname, validatePassword, validateYoutubeUrl } from "@/lib/validation";
@@ -107,6 +108,10 @@ const fadeUp = {
 function toInt(value: string): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function adminPlatformValue(value: unknown): PlayerPlatform | "none" {
+  return isPlayerPlatform(value) ? value : "none";
 }
 
 /* ============================== Shell ============================== */
@@ -183,7 +188,7 @@ export function AdminPanel() {
             </TabsList>
 
             <TabsContent value="matches" className={TAB_CONTENT_CLASS}>
-              <MatchesTab />
+              <ZarubasTab />
             </TabsContent>
             <TabsContent value="news" className={TAB_CONTENT_CLASS}>
               <NewsTab />
@@ -297,6 +302,7 @@ function CreateUserDialog({
   const [losses, setLosses] = useState("0");
   const [elo, setElo] = useState("800");
   const [streak, setStreak] = useState("0");
+  const [platform, setPlatform] = useState<PlayerPlatform | "none">("none");
   const [guildId, setGuildId] = useState("none");
   const [nickError, setNickError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -310,6 +316,7 @@ function CreateUserDialog({
       setLosses("0");
       setElo("800");
       setStreak("0");
+      setPlatform("none");
       setGuildId("none");
       setNickError(null);
     }
@@ -329,17 +336,24 @@ function CreateUserDialog({
     }
     setCreating(true);
     try {
+      const competitiveFields =
+        role === "ADMIN"
+          ? {}
+          : {
+              wins: toInt(wins),
+              losses: toInt(losses),
+              elo: toInt(elo),
+              winStreak: toInt(streak),
+              platform: platform === "none" ? null : platform,
+              guildId: guildId === "none" ? null : guildId,
+            };
       await fetchJson("/api/admin/users", {
         method: "POST",
         body: JSON.stringify({
           nickname: nick,
           password,
           role,
-          wins: toInt(wins),
-          losses: toInt(losses),
-          elo: toInt(elo),
-          winStreak: toInt(streak),
-          guildId: guildId === "none" ? null : guildId,
+          ...competitiveFields,
         }),
       });
       qc.invalidateQueries();
@@ -358,7 +372,7 @@ function CreateUserDialog({
         <DialogHeader>
           <DialogTitle className="font-display uppercase">Создание аккаунта</DialogTitle>
           <DialogDescription>
-            Создай игрока или стримера: ник и пароль отдаются ему для входа.
+            Создай игрока, стримера или администратора: ник и пароль отдаются ему для входа.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -399,7 +413,25 @@ function CreateUserDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          {role !== "ADMIN" && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-create-platform">Игровая платформа</Label>
+                <Select value={platform} onValueChange={(v) => setPlatform(adminPlatformValue(v))}>
+                  <SelectTrigger id="admin-create-platform" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Не указана</SelectItem>
+                    {PLATFORMS.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="admin-create-wins">Победы</Label>
               <Input
@@ -441,23 +473,25 @@ function CreateUserDialog({
                 onChange={(e) => setStreak(e.target.value)}
               />
             </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="admin-create-guild">Гильдия</Label>
-            <Select value={guildId} onValueChange={setGuildId}>
-              <SelectTrigger id="admin-create-guild" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Без гильдии</SelectItem>
-                {guilds.map((g) => (
-                  <SelectItem key={g.id} value={g.id}>
-                    {g.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-create-guild">Гильдия</Label>
+                <Select value={guildId} onValueChange={setGuildId}>
+                  <SelectTrigger id="admin-create-guild" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Без гильдии</SelectItem>
+                    {guilds.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )}
           <Button
             className="w-full bg-brand text-black hover:bg-brand-strong"
             onClick={handleCreate}
@@ -506,7 +540,7 @@ function UserRow({
     if (!file || bannerBusy) return;
     setBannerBusy(true);
     try {
-      const dataUrl = await fileToAvatarDataUrl(file);
+      const dataUrl = await fileToBannerDataUrl(file);
       await fetchJson(`/api/admin/users/${encodeURIComponent(user.id)}/banner`, {
         method: "POST",
         body: JSON.stringify({ image: dataUrl }),
@@ -559,14 +593,21 @@ function UserRow({
             <span className="text-[10px] italic text-muted-foreground">Это твой аккаунт</span>
           )}
         </div>
-        <div className="mt-0.5 hidden gap-3 text-xs text-muted-foreground tabular-nums md:flex">
-          <span>ЭЛО {user.elo}</span>
-          <span>Побед {user.wins}</span>
-          <span>Стрик {user.winStreak}</span>
-        </div>
+        {user.role === "ADMIN" ? (
+          <div className="mt-0.5 text-xs text-muted-foreground">Игровая статистика отключена</div>
+        ) : (
+          <div className="mt-0.5 hidden gap-3 text-xs text-muted-foreground tabular-nums md:flex">
+            <span>ЭЛО {user.elo}</span>
+            <span>Побед {user.wins}</span>
+            <span>Стрик {user.winStreak}</span>
+            <span>Платформа {platformLabel(user.platform) ?? "не указана"}</span>
+          </div>
+        )}
       </div>
-      <LevelChip level={user.level} size="sm" />
-      {user.rank !== null && <RankBadge rank={user.rank} size="sm" className="hidden sm:inline-flex" />}
+      {user.role !== "ADMIN" && <LevelChip level={user.level} size="sm" />}
+      {user.role !== "ADMIN" && user.rank !== null && (
+        <RankBadge rank={user.rank} size="sm" className="hidden sm:inline-flex" />
+      )}
       <Button
         variant="outline"
         size="icon"
@@ -663,6 +704,7 @@ function EditUserDialog({
   const [losses, setLosses] = useState("0");
   const [elo, setElo] = useState("800");
   const [streak, setStreak] = useState("0");
+  const [platform, setPlatform] = useState<PlayerPlatform | "none">("none");
   const [guildId, setGuildId] = useState("none");
   const [nickError, setNickError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -672,11 +714,12 @@ function EditUserDialog({
       setNickname(user.nickname);
       setPassword("");
       setRole(user.role);
-      setWins(String(user.wins));
-      setLosses(String(user.losses));
-      setElo(String(user.elo));
-      setStreak(String(user.winStreak));
-      setGuildId(user.guildId ?? "none");
+      setWins(user.role === "ADMIN" ? "0" : String(user.wins));
+      setLosses(user.role === "ADMIN" ? "0" : String(user.losses));
+      setElo(user.role === "ADMIN" ? "800" : String(user.elo));
+      setStreak(user.role === "ADMIN" ? "0" : String(user.winStreak));
+      setPlatform(user.role === "ADMIN" ? "none" : adminPlatformValue(user.platform));
+      setGuildId(user.role === "ADMIN" ? "none" : user.guildId ?? "none");
       setNickError(null);
     }
   }, [user]);
@@ -701,18 +744,26 @@ function EditUserDialog({
     }
     setSaving(true);
     try {
+      const nextRole = isSelf ? user.role : role;
+      const competitiveFields =
+        nextRole === "ADMIN"
+          ? {}
+          : {
+              wins: toInt(wins),
+              losses: toInt(losses),
+              elo: toInt(elo),
+              winStreak: toInt(streak),
+              platform: platform === "none" ? null : platform,
+              guildId: guildId === "none" ? null : guildId,
+            };
       await fetchJson("/api/admin/users", {
         method: "PATCH",
         body: JSON.stringify({
           id: user.id,
           nickname: nickChanged ? nick : undefined,
           password: password || undefined,
-          role: isSelf ? user.role : role,
-          wins: toInt(wins),
-          losses: toInt(losses),
-          elo: toInt(elo),
-          winStreak: toInt(streak),
-          guildId: guildId === "none" ? null : guildId,
+          role: nextRole,
+          ...competitiveFields,
         }),
       });
       qc.invalidateQueries();
@@ -778,7 +829,25 @@ function EditUserDialog({
               </Select>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          {role !== "ADMIN" && (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-user-platform">Игровая платформа</Label>
+                <Select value={platform} onValueChange={(v) => setPlatform(adminPlatformValue(v))}>
+                  <SelectTrigger id="admin-user-platform" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Не указана</SelectItem>
+                    {PLATFORMS.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="admin-user-wins">Победы</Label>
               <Input
@@ -820,23 +889,25 @@ function EditUserDialog({
                 onChange={(e) => setStreak(e.target.value)}
               />
             </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="admin-user-guild">Гильдия</Label>
-            <Select value={guildId} onValueChange={setGuildId}>
-              <SelectTrigger id="admin-user-guild" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Без гильдии</SelectItem>
-                {guilds.map((g) => (
-                  <SelectItem key={g.id} value={g.id}>
-                    {g.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-user-guild">Гильдия</Label>
+                <Select value={guildId} onValueChange={setGuildId}>
+                  <SelectTrigger id="admin-user-guild" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Без гильдии</SelectItem>
+                    {guilds.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )}
           <Button className="w-full bg-brand text-black hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             Сохранить
@@ -1364,7 +1435,10 @@ function GuildsTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const guilds = useMemo(() => data?.guilds ?? [], [data]);
-  const users = useMemo(() => usersData?.users ?? [], [usersData]);
+  const users = useMemo(
+    () => (usersData?.users ?? []).filter((user) => user.role !== "ADMIN"),
+    [usersData],
+  );
   const editingGuild = useMemo(
     () => guilds.find((g) => g.id === editingId) ?? null,
     [guilds, editingId]
@@ -1703,242 +1777,289 @@ function EditGuildForm({
 
 /* ============================== Зарубы ============================== */
 
-function MatchesTab() {
+function ZarubasTab() {
   const qc = useQueryClient();
   const onErr = useToastError();
-  const { data, isLoading } = useAdminMatches(true);
-  const { data: usersData, isLoading: usersLoading } = useAdminUsers(true);
-  const [winnerId, setWinnerId] = useState("none");
-  const [loserId, setLoserId] = useState("none");
-  const [winnerScore, setWinnerScore] = useState("6");
-  const [loserScore, setLoserScore] = useState("4");
+  const { data, isLoading, isError, error } = useAdminZarubaHistory(true);
+  const [draft, setDraft] = useState<ZarubaHistoryEntry | null>(null);
   const [saving, setSaving] = useState(false);
+  const zarubas = useMemo(() => data?.zarubas ?? [], [data]);
 
-  const matches = useMemo(() => data?.matches ?? [], [data]);
-  const users = useMemo(() => usersData?.users ?? [], [usersData]);
-  const samePlayer = winnerId !== "none" && winnerId === loserId;
+  const updateRoom = (
+    roomId: string,
+    patch: Partial<ZarubaHistoryEntry["rooms"][number]>,
+  ) => {
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            rooms: current.rooms.map((room) =>
+              room.id === roomId ? { ...room, ...patch } : room,
+            ),
+          }
+        : current,
+    );
+  };
 
-  const handleRecord = async () => {
-    if (winnerId === "none" || loserId === "none") {
-      toast.error("Выбери победителя и проигравшего");
-      return;
-    }
-    if (winnerId === loserId) {
-      toast.error("Игрок не может играть сам с собой");
-      return;
-    }
-    const ws = toInt(winnerScore);
-    const ls = toInt(loserScore);
-    if (ws <= ls) {
-      toast.error("Счёт победителя должен быть больше счёта проигравшего");
-      return;
-    }
+  const handleSave = async () => {
+    if (!draft) return;
     setSaving(true);
     try {
-      await fetchJson("/api/admin/matches", {
-        method: "POST",
+      await fetchJson("/api/admin/zarubas", {
+        method: "PATCH",
         body: JSON.stringify({
-          winnerId,
-          loserId,
-          winnerScore: ws,
-          loserScore: ls,
+          id: draft.id,
+          guildAName: draft.guildAName,
+          guildBName: draft.guildBName,
+          scoreA: draft.scoreA,
+          scoreB: draft.scoreB,
+          rooms: draft.rooms.map((room) => ({
+            id: room.id,
+            playerANickname: room.playerANickname,
+            playerBNickname: room.playerBNickname,
+            scoreA: room.scoreA,
+            scoreB: room.scoreB,
+          })),
         }),
       });
-      qc.invalidateQueries();
-      const wName = users.find((u) => u.id === winnerId)?.nickname ?? "";
-      toast.success(`Заруба записана: ${wName} забирает ЭЛО`);
-      setWinnerId("none");
-      setLoserId("none");
-    } catch (e) {
-      onErr(e);
+      await qc.invalidateQueries({ queryKey: ["zaruba"] });
+      await qc.invalidateQueries({ queryKey: ["admin", "zarubas"] });
+      toast.success("История зарубы обновлена");
+      setDraft(null);
+    } catch (error) {
+      onErr(error);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (zarubaId: string, roomId?: string) => {
+    const query = new URLSearchParams({ id: zarubaId });
+    if (roomId) query.set("roomId", roomId);
     try {
-      await fetchJson(`/api/admin/matches?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-      qc.invalidateQueries();
-      toast.success("Заруба удалена, статистика откатана");
-    } catch (e) {
-      onErr(e);
+      await fetchJson(`/api/admin/zarubas?${query}`, { method: "DELETE" });
+      await qc.invalidateQueries({ queryKey: ["zaruba"] });
+      await qc.invalidateQueries({ queryKey: ["admin", "zarubas"] });
+      toast.success(roomId ? "Комната удалена, статистика откатана" : "Заруба удалена, статистика откатана");
+      setDraft(null);
+    } catch (error) {
+      onErr(error);
     }
   };
 
   return (
-    <motion.div {...fadeUp} className="space-y-4">
-      <div className="overflow-hidden rounded-md border border-border bg-card">
-        <div className="flex h-11 items-center gap-2 border-b border-border px-4">
-          <Swords className="h-4 w-4 text-white" aria-hidden="true" />
-          <h3 className="section-title">Записать зарубу</h3>
+    <motion.div {...fadeUp} className="space-y-3">
+      <div className="section-title">История гильдейских заруб</div>
+      {isError ? (
+        <div role="alert" className="rounded-md border border-loss/40 bg-loss/10 p-4 text-sm text-loss">
+          Не удалось загрузить историю заруб:{" "}
+          {error instanceof Error ? error.message : "неизвестная ошибка"}
         </div>
-        <div className="p-4">
-          <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
-            ЭЛО пересчитается автоматически: победитель забирает очки и продлевает серию,
-            у проигравшего серия обнуляется.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-match-winner">Победитель</Label>
-              <Select value={winnerId} onValueChange={setWinnerId}>
-                <SelectTrigger id="admin-match-winner" aria-label="Победитель зарубы">
-                  <SelectValue placeholder="Выбери игрока" />
-                </SelectTrigger>
-                <SelectContent className="max-h-60">
-                  {users.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.nickname}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-match-loser">Проигравший</Label>
-              <Select value={loserId} onValueChange={setLoserId}>
-                <SelectTrigger
-                  id="admin-match-loser"
-                  aria-label="Проигравший зарубы"
-                  aria-invalid={samePlayer}
-                >
-                  <SelectValue placeholder="Выбери игрока" />
-                </SelectTrigger>
-                <SelectContent className="max-h-60">
-                  {users.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.nickname}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {samePlayer && (
-                <p className="text-xs text-loss">Игрок не может играть сам с собой</p>
-              )}
-            </div>
-          </div>
-          <div className="mt-3 flex flex-wrap items-end gap-3">
-            <div className="w-24 space-y-1.5">
-              <Label htmlFor="admin-match-winner-score">Счёт В</Label>
-              <Input
-                id="admin-match-winner-score"
-                type="number"
-                min={0}
-                max={100}
-                value={winnerScore}
-                onChange={(e) => setWinnerScore(e.target.value)}
-              />
-            </div>
-            <div className="w-24 space-y-1.5">
-              <Label htmlFor="admin-match-loser-score">Счёт П</Label>
-              <Input
-                id="admin-match-loser-score"
-                type="number"
-                min={0}
-                max={100}
-                value={loserScore}
-                onChange={(e) => setLoserScore(e.target.value)}
-              />
-            </div>
-            <Button
-              className="bg-brand text-black hover:bg-brand-strong"
-              onClick={handleRecord}
-              disabled={saving || usersLoading}
-            >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              )}
-              Записать зарубу
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="section-title mb-1">Последние зарубы</div>
-      {isLoading ? (
+      ) : isLoading ? (
         <div className="space-y-2">
           <RowSkeleton />
           <RowSkeleton />
           <RowSkeleton />
         </div>
-      ) : matches.length === 0 ? (
+      ) : zarubas.length === 0 ? (
         <EmptyState
           icon={Swords}
-          title="Заруб пока нет"
-          description="Запиши первый заруб через форму выше — статистика обновится автоматически."
+          title="История пока пуста"
+          description="Завершённые зарубы гильдий появятся здесь."
         />
       ) : (
-        <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
-          {matches.map((m) => (
-            <MatchRow key={m.id} match={m} onDelete={() => handleDelete(m.id)} />
+        <div className="space-y-2">
+          {zarubas.map((zaruba) => (
+            <button
+              key={zaruba.id}
+              type="button"
+              onClick={() =>
+                setDraft({ ...zaruba, rooms: zaruba.rooms.map((room) => ({ ...room })) })
+              }
+              className="flex w-full flex-wrap items-center gap-3 rounded-md border border-border bg-card px-4 py-3 text-left transition-colors hover:border-brand/50 hover:bg-accent"
+            >
+              <span className="min-w-0 flex-1 truncate font-display font-bold uppercase">
+                {zaruba.guildAName}
+              </span>
+              <span className="font-display text-lg font-bold tabular-nums text-brand">
+                {zaruba.scoreA} : {zaruba.scoreB}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-right font-display font-bold uppercase">
+                {zaruba.guildBName}
+              </span>
+              <span className="w-full text-center text-[10px] uppercase tracking-wider text-muted-foreground">
+                {zaruba.rooms.length} матчей · формат {zaruba.format} · нажми для редактирования
+              </span>
+            </button>
           ))}
         </div>
       )}
-    </motion.div>
-  );
-}
 
-function MatchRow({ match, onDelete }: { match: MatchCard; onDelete: () => void }) {
-  return (
-    <div className="flex h-11 items-center gap-3 px-3 transition-colors hover:bg-accent">
-      <span className="hidden shrink-0 rounded border border-border bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground sm:inline-block">
-        {match.map ?? "Заруб"}
-        {match.mode ? ` · ${match.mode}` : ""}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <PlayerAvatar nickname={match.winnerNickname} size="sm" />
-        <span className="truncate font-display text-sm font-bold uppercase text-brand">
-          {match.winnerNickname}
-        </span>
-        <span className="rounded bg-brand/10 px-1.5 py-0.5 font-display text-xs font-bold text-brand tabular-nums">
-          {match.winnerScore} : {match.loserScore}
-        </span>
-        <span className="truncate font-display text-sm font-bold uppercase text-muted-foreground">
-          {match.loserNickname}
-        </span>
-        <PlayerAvatar nickname={match.loserNickname} size="sm" />
-      </div>
-      <span className="shrink-0 font-display text-xs font-bold text-win tabular-nums">
-        +{match.eloDelta} ЭЛО
-      </span>
-      <TimeAgo iso={match.createdAt} className="hidden shrink-0 sm:inline-flex" />
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="shrink-0 text-loss hover:text-loss"
-            aria-label={`Удалить зарубу ${match.winnerNickname} — ${match.loserNickname}`}
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Удалить зарубу {match.winnerNickname} — {match.loserNickname}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Статистика откатится: победитель потеряет {match.eloDelta} ЭЛО и победу,
-              проигравший вернёт ЭЛО. Серии пересчитаются по истории заруб.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Отмена</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-loss text-white hover:bg-loss/90"
-              onClick={onDelete}
-            >
-              Удалить
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+      <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
+        <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="font-display uppercase">Редактирование зарубы</DialogTitle>
+            <DialogDescription>
+              Названия и ники меняются только в этой истории. Счёт раундов нельзя изменить так,
+              чтобы поменялся победитель матча.
+            </DialogDescription>
+          </DialogHeader>
+          {draft && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="zaruba-history-guild-a">Гильдия A</Label>
+                  <Input
+                    id="zaruba-history-guild-a"
+                    value={draft.guildAName}
+                    onChange={(e) => setDraft({ ...draft, guildAName: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="zaruba-history-guild-b">Гильдия B</Label>
+                  <Input
+                    id="zaruba-history-guild-b"
+                    value={draft.guildBName}
+                    onChange={(e) => setDraft({ ...draft, guildBName: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="flex items-end gap-3">
+                <div className="w-24 space-y-1.5">
+                  <Label htmlFor="zaruba-history-score-a">Счёт A</Label>
+                  <Input
+                    id="zaruba-history-score-a"
+                    type="number"
+                    min={0}
+                    max={16}
+                    value={draft.scoreA}
+                    onChange={(e) => setDraft({ ...draft, scoreA: toInt(e.target.value) })}
+                  />
+                </div>
+                <div className="w-24 space-y-1.5">
+                  <Label htmlFor="zaruba-history-score-b">Счёт B</Label>
+                  <Input
+                    id="zaruba-history-score-b"
+                    type="number"
+                    min={0}
+                    max={16}
+                    value={draft.scoreB}
+                    onChange={(e) => setDraft({ ...draft, scoreB: toInt(e.target.value) })}
+                  />
+                </div>
+                <span className="pb-2 text-xs text-muted-foreground">
+                  Цель {draft.format} · {draft.rooms.length} матчей
+                </span>
+              </div>
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto rounded-md border border-border p-3">
+                {draft.rooms.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">Матчей нет</p>
+                ) : (
+                  draft.rooms.map((room) => (
+                    <div key={room.id} className="grid grid-cols-1 gap-2 rounded border border-border/70 p-3 sm:grid-cols-[1fr_1fr_auto_auto_auto] sm:items-end">
+                      <div className="space-y-1">
+                        <Label className="text-[10px]">Игрок A</Label>
+                        <Input
+                          value={room.playerANickname}
+                          onChange={(e) => updateRoom(room.id, { playerANickname: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[10px]">Игрок B</Label>
+                        <Input
+                          value={room.playerBNickname}
+                          onChange={(e) => updateRoom(room.id, { playerBNickname: e.target.value })}
+                        />
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Input
+                          aria-label="Раунды игрока A"
+                          type="number"
+                          min={0}
+                          max={4}
+                          value={room.scoreA}
+                          onChange={(e) => updateRoom(room.id, { scoreA: toInt(e.target.value) })}
+                          className="w-16"
+                        />
+                        <span className="text-xs text-muted-foreground">:</span>
+                        <Input
+                          aria-label="Раунды игрока B"
+                          type="number"
+                          min={0}
+                          max={4}
+                          value={room.scoreB}
+                          onChange={(e) => updateRoom(room.id, { scoreB: toInt(e.target.value) })}
+                          className="w-16"
+                        />
+                      </div>
+                      <span className="pb-2 text-xs text-muted-foreground">{room.stage} этап</span>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="ghost" size="icon" className="text-loss hover:text-loss" aria-label="Удалить матч">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Удалить этот матч?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Связанный матч 1×1 будет удалён, а статистика игроков и счёт гильдий откатятся.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Отмена</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-loss text-white hover:bg-loss/90"
+                              onClick={() => handleDelete(draft.id, room.id)}
+                            >
+                              Удалить матч
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="flex flex-wrap justify-between gap-2">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline" className="border-loss/40 text-loss hover:bg-loss/10 hover:text-loss">
+                      <Trash2 className="h-4 w-4" />
+                      Удалить зарубу
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Удалить зарубу целиком?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Все связанные матчи 1×1 будут удалены, игровая статистика участников откатится.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Отмена</AlertDialogCancel>
+                      <AlertDialogAction
+                        className="bg-loss text-white hover:bg-loss/90"
+                        onClick={() => handleDelete(draft.id)}
+                      >
+                        Удалить зарубу
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setDraft(null)}>Отмена</Button>
+                  <Button className="bg-brand text-black hover:bg-brand-strong" onClick={handleSave} disabled={saving}>
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    Сохранить
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </motion.div>
   );
 }
 

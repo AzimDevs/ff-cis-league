@@ -22,6 +22,13 @@ export async function GET(
   if (!user) {
     return NextResponse.json({ error: 'Игрок не найден' }, { status: 404 })
   }
+  if (user.role === 'ADMIN') {
+    return NextResponse.json({
+      player: toPublicUser(user, new Map()),
+      matches: [],
+      eloHistory: [],
+    })
+  }
 
   const [rankMap, rawMatches] = await Promise.all([
     getTopRankMap(),

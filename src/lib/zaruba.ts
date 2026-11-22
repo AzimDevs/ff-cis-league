@@ -5,7 +5,8 @@ import crypto from "crypto";
 import { Prisma, type Zaruba as DbZaruba } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword, type SessionUser } from "@/lib/auth";
-import { eloDeltaForMatch, winrate } from "@/lib/elo";
+import { getLevel, eloDeltaForMatch, winrate } from "@/lib/elo";
+import { getTopRankMap } from "@/lib/serialize";
 import {
   BODY_TP_LIMIT,
   MIN_HS,
@@ -97,6 +98,11 @@ function defaultLayoutItem(key: WidgetKey): WidgetLayoutItem {
     zoom: 1,
     bgOpacity: 0.94,
     accent: "",
+    borderWidth: 1,
+    borderRadius: 6,
+    glowIntensity: 0.6,
+    glowSpeed: 2.8,
+    rgbSpeed: 7,
     anim: "default",
     animSpeed: 600,
   };
@@ -151,6 +157,11 @@ export function parseWidgetLayout(raw: string | null): WidgetLayoutConfig | null
           typeof it.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(it.accent)
             ? it.accent
             : "",
+        borderWidth: clampNum(it.borderWidth, 0, 8, 1),
+        borderRadius: clampNum(it.borderRadius, 0, 32, 6),
+        glowIntensity: clampNum(it.glowIntensity, 0, 2, 0.6),
+        glowSpeed: clampNum(it.glowSpeed, 0.5, 12, 2.8),
+        rgbSpeed: clampNum(it.rgbSpeed, 1, 20, 7),
         anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(it.anim as string)
           ? (it.anim as WidgetAnimStyle)
           : "default",
@@ -229,6 +240,11 @@ export async function updateWidgetLayout(
               ? item.accent
               : ""
             : prev.accent ?? "",
+        borderWidth: clampNum(item.borderWidth ?? prev.borderWidth, 0, 8, prev.borderWidth ?? 1),
+        borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 6),
+        glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0.6),
+        glowSpeed: clampNum(item.glowSpeed ?? prev.glowSpeed, 0.5, 12, prev.glowSpeed ?? 2.8),
+        rgbSpeed: clampNum(item.rgbSpeed ?? prev.rgbSpeed, 1, 20, prev.rgbSpeed ?? 7),
         anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(item.anim as string)
           ? (item.anim as WidgetAnimStyle)
           : prev.anim ?? "default",
@@ -307,7 +323,12 @@ async function findUserByName(name: string) {
 async function findOrCreatePlayer(rawNickname: string) {
   const nickname = cleanName(rawNickname, "Имя игрока", 2, 24);
   const existing = await findUserByName(nickname);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.role === "ADMIN") {
+      throw new Error("Администраторы не могут участвовать в игровых матчах");
+    }
+    return existing;
+  }
   try {
     return await db.user.create({
       data: {
@@ -372,7 +393,7 @@ export async function guildWidgetCard(guildId: string): Promise<WidgetGuildCard>
     select: {
       id: true,
       name: true,
-      members: { select: { elo: true } },
+      members: { where: { role: { not: "ADMIN" } }, select: { elo: true } },
     },
   });
 
@@ -418,12 +439,16 @@ export async function guildWidgetCard(guildId: string): Promise<WidgetGuildCard>
 /* Player widget card (stats + reconstructed ELO curve)                */
 /* ------------------------------------------------------------------ */
 
-export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard | null> {
+async function playerWidgetCard(
+  userId: string,
+  rankMap: Map<string, number>,
+): Promise<WidgetPlayerCard | null> {
   const user = await db.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
       nickname: true,
+      role: true,
       elo: true,
       wins: true,
       losses: true,
@@ -435,7 +460,7 @@ export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard
       matchesLost: { select: { eloDelta: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 12 },
     },
   });
-  if (!user) return null;
+  if (!user || user.role === "ADMIN") return null;
 
   // Reconstruct the ELO curve backwards from the current value.
   const events = [
@@ -451,25 +476,17 @@ export async function playerWidgetCard(userId: string): Promise<WidgetPlayerCard
   }
   const eloHistory = series.slice(-11);
 
-  const levelThresholds = [800, 950, 1100, 1250, 1400, 1550, 1700, 1850, 2000, 2100];
-  let level = 1;
-  for (let i = 0; i < levelThresholds.length; i++) {
-    if (user.elo >= levelThresholds[i]) level = i + 1;
-  }
-
-  const better = await db.user.count({ where: { elo: { gt: user.elo } } });
-
   return {
     id: user.id,
     nickname: user.nickname,
     elo: user.elo,
-    level,
+    level: getLevel(user.elo),
     winrate: winrate(user.wins, user.losses),
     wins: user.wins,
     losses: user.losses,
     winStreak: user.winStreak,
     headshots: user.headshots,
-    rank: better === 0 ? 1 : better + 1,
+    rank: rankMap.get(user.id) ?? null,
     hasAvatar: user.hasAvatar,
     avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
     eloHistory,
@@ -484,7 +501,9 @@ function roomRow(r: {
   id: string;
   stage: number;
   playerAId: string;
+  playerASnapshot: string | null;
   playerBId: string;
+  playerBSnapshot: string | null;
   scoreA: number;
   scoreB: number;
   hsA: number;
@@ -500,9 +519,9 @@ function roomRow(r: {
     id: r.id,
     stage: r.stage,
     playerAId: r.playerAId,
-    playerANickname: r.playerA.nickname,
+    playerANickname: r.playerASnapshot ?? r.playerA.nickname,
     playerBId: r.playerBId,
-    playerBNickname: r.playerB.nickname,
+    playerBNickname: r.playerBSnapshot ?? r.playerB.nickname,
     scoreA: r.scoreA,
     scoreB: r.scoreB,
     hsA: r.hsA,
@@ -565,8 +584,11 @@ async function widgetState(z: {
       : Promise.resolve(null),
   ]);
 
-  const playerA = z.roomPlayerAId ? await playerWidgetCard(z.roomPlayerAId) : null;
-  const playerB = z.roomPlayerBId ? await playerWidgetCard(z.roomPlayerBId) : null;
+  const rankMap = await getTopRankMap();
+  const [playerA, playerB] = await Promise.all([
+    z.roomPlayerAId ? playerWidgetCard(z.roomPlayerAId, rankMap) : null,
+    z.roomPlayerBId ? playerWidgetCard(z.roomPlayerBId, rankMap) : null,
+  ]);
 
   // Личная композиция владельца зарубы сильнее столбцов конкретной зарубы:
   // стример настраивает виджет один раз, и все его зарубы выглядят одинаково.
@@ -649,7 +671,7 @@ export async function getZarubaManageState(zarubaId: string): Promise<ZarubaMana
     db.zarubaPlayer.findMany({
       where: { zarubaId: z.id },
       orderBy: { id: "asc" },
-      include: { user: { select: { id: true, nickname: true, elo: true } } },
+      include: { user: { select: { id: true, nickname: true, elo: true, role: true } } },
     }),
     db.zarubaRoom.findMany({
       where: { zarubaId: z.id },
@@ -661,7 +683,7 @@ export async function getZarubaManageState(zarubaId: string): Promise<ZarubaMana
     }),
   ]);
 
-  const players: ZarubaManagePlayer[] = roster.map((p) => ({
+  const players: ZarubaManagePlayer[] = roster.filter((p) => p.user.role !== "ADMIN").map((p) => ({
     id: p.id,
     userId: p.userId,
     nickname: p.user.nickname,
@@ -714,7 +736,9 @@ export async function createZaruba(input: {
   const zaruba = await db.zaruba.create({
     data: {
       guildAId: guildA.id,
+      guildANameSnapshot: nameA,
       guildBId: guildB.id,
+      guildBNameSnapshot: nameB,
       format: input.format,
       createdById: input.createdById,
     },
@@ -905,7 +929,11 @@ async function completeRoom(
           zarubaId,
           stage: z.roomStage,
           playerAId: z.roomPlayerAId!,
+          playerASnapshot:
+            z.roomPlayerAId === winner.id ? winner.nickname : loser.nickname,
           playerBId: z.roomPlayerBId!,
+          playerBSnapshot:
+            z.roomPlayerBId === winner.id ? winner.nickname : loser.nickname,
           scoreA,
           scoreB,
           hsA,
@@ -1308,11 +1336,11 @@ async function createZarubaFinishNews(
   const [wG, lG] = await Promise.all([
     tx.guild.findUnique({
       where: { id: input.winnerGuildId },
-      select: { name: true, members: { select: { elo: true } } },
+      select: { name: true, members: { where: { role: { not: "ADMIN" } }, select: { elo: true } } },
     }),
     tx.guild.findUnique({
       where: { id: input.loserGuildId },
-      select: { name: true, members: { select: { elo: true } } },
+      select: { name: true, members: { where: { role: { not: "ADMIN" } }, select: { elo: true } } },
     }),
   ]);
   const wName = wG?.name ?? "Гильдия";
@@ -1490,9 +1518,9 @@ export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]
     id: z.id,
     format: z.format,
     guildAId: z.guildA.id,
-    guildAName: z.guildA.name,
+    guildAName: z.guildANameSnapshot ?? z.guildA.name,
     guildBId: z.guildB.id,
-    guildBName: z.guildB.name,
+    guildBName: z.guildBNameSnapshot ?? z.guildB.name,
     scoreA: z.scoreA,
     scoreB: z.scoreB,
     winnerGuildId: z.winnerGuildId,
@@ -1512,6 +1540,290 @@ export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]
       : null,
     rooms: z.rooms.map(roomRow),
   }));
+}
+
+type HistoricalRoomForRollback = {
+  id: string;
+  playerAId: string;
+  playerBId: string;
+  hsA: number;
+  hsB: number;
+  matchId: string | null;
+};
+
+async function rollbackHistoricalRooms(
+  tx: Prisma.TransactionClient,
+  rooms: HistoricalRoomForRollback[],
+) {
+  const matchIds = rooms.flatMap((room) => (room.matchId ? [room.matchId] : []));
+  const matches = matchIds.length
+    ? await tx.match.findMany({ where: { id: { in: matchIds } } })
+    : [];
+  const changes = new Map<
+    string,
+    { wins: number; losses: number; elo: number; headshots: number; baseline?: number }
+  >();
+  const getChange = (id: string) => {
+    let value = changes.get(id);
+    if (!value) {
+      value = { wins: 0, losses: 0, elo: 0, headshots: 0 };
+      changes.set(id, value);
+    }
+    return value;
+  };
+
+  for (const match of matches) {
+    const winner = getChange(match.winnerId);
+    winner.wins += 1;
+    winner.elo -= match.eloDelta;
+    const loser = getChange(match.loserId);
+    loser.losses += 1;
+    loser.elo += match.eloDelta;
+  }
+  for (const room of rooms) {
+    getChange(room.playerAId).headshots += room.hsA;
+    getChange(room.playerBId).headshots += room.hsB;
+  }
+
+  const userIds = [...changes.keys()];
+  const fullHistory = userIds.length
+    ? await tx.match.findMany({
+        where: {
+          OR: userIds.flatMap((id) => [{ winnerId: id }, { loserId: id }]),
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      })
+    : [];
+  const removedMatchIds = new Set(matchIds);
+  const recalculatedStreaks = new Map<string, number>();
+  for (const userId of userIds) {
+    const userMatches = fullHistory.filter(
+      (match) => match.winnerId === userId || match.loserId === userId,
+    );
+    if (userMatches.length === 0) continue;
+
+    const first = userMatches[0];
+    let streak =
+      first.winnerId === userId ? first.winnerStreakBefore : first.loserStreakBefore;
+    getChange(userId).baseline = streak;
+    for (const match of userMatches) {
+      if (removedMatchIds.has(match.id)) continue;
+      streak = match.winnerId === userId ? streak + 1 : 0;
+    }
+    recalculatedStreaks.set(userId, streak);
+  }
+
+  if (matchIds.length) {
+    await tx.match.deleteMany({ where: { id: { in: matchIds } } });
+  }
+  for (const [userId, delta] of changes) {
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { wins: true, losses: true, elo: true, headshots: true },
+    });
+    if (!user) continue;
+
+    const winStreak = recalculatedStreaks.get(userId) ?? delta.baseline;
+
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        wins: Math.max(0, user.wins - delta.wins),
+        losses: Math.max(0, user.losses - delta.losses),
+        elo: Math.max(100, user.elo + delta.elo),
+        headshots: Math.max(0, user.headshots - delta.headshots),
+        ...(winStreak !== undefined ? { winStreak } : {}),
+      },
+    });
+  }
+}
+
+function historyName(value: string, label: string) {
+  const name = cleanName(value, label, 2, 32);
+  return name;
+}
+
+/** Edit only historical snapshots; never renames current guilds or player accounts. */
+export async function updateZarubaHistory(input: {
+  id: string;
+  guildAName: string;
+  guildBName: string;
+  scoreA: number;
+  scoreB: number;
+  rooms: Array<{
+    id: string;
+    playerANickname: string;
+    playerBNickname: string;
+    scoreA: number;
+    scoreB: number;
+  }>;
+}) {
+  const zaruba = await db.zaruba.findUnique({
+    where: { id: input.id },
+    include: { rooms: true },
+  });
+  if (!zaruba || zaruba.status !== "finished") throw new Error("Заруба не найдена в истории");
+  if (
+    !Number.isInteger(input.scoreA) ||
+    !Number.isInteger(input.scoreB) ||
+    input.scoreA < 0 ||
+    input.scoreB < 0 ||
+    input.scoreA > 16 ||
+    input.scoreB > 16
+  ) {
+    throw new Error("Счёт зарубы должен быть целым числом от 0 до 16");
+  }
+
+  const roomsById = new Map(zaruba.rooms.map((room) => [room.id, room]));
+  const edits = input.rooms.map((edit) => {
+    const room = roomsById.get(edit.id);
+    if (!room) throw new Error("Комната не принадлежит этой зарубе");
+    const playerANickname = historyName(edit.playerANickname, "Ник игрока");
+    const playerBNickname = historyName(edit.playerBNickname, "Ник игрока");
+    if (
+      !Number.isInteger(edit.scoreA) ||
+      !Number.isInteger(edit.scoreB) ||
+      edit.scoreA < 0 ||
+      edit.scoreB < 0 ||
+      edit.scoreA > ROOM_WIN_SCORE ||
+      edit.scoreB > ROOM_WIN_SCORE ||
+      edit.scoreA === edit.scoreB ||
+      (edit.scoreA > edit.scoreB ? "A" : "B") !== room.winnerSide
+    ) {
+      throw new Error("Счёт раундов должен сохранять победившего игрока и быть от 0 до 4");
+    }
+    return { room, edit, playerANickname, playerBNickname };
+  });
+  if (
+    edits.length !== zaruba.rooms.length ||
+    new Set(edits.map(({ room }) => room.id)).size !== zaruba.rooms.length
+  ) {
+    throw new Error("Список матчей изменился — обнови историю и попробуй снова");
+  }
+
+  const guildAName = historyName(input.guildAName, "Название гильдии");
+  const guildBName = historyName(input.guildBName, "Название гильдии");
+  if (guildAName.toLowerCase() === guildBName.toLowerCase()) {
+    throw new Error("Названия гильдий должны отличаться");
+  }
+
+  const winnerGuildId =
+    input.scoreA >= zaruba.format && input.scoreA > input.scoreB
+      ? zaruba.guildAId
+      : input.scoreB >= zaruba.format && input.scoreB > input.scoreA
+        ? zaruba.guildBId
+        : null;
+
+  await db.$transaction(async (tx) => {
+    await tx.zaruba.update({
+      where: { id: input.id },
+      data: {
+        guildANameSnapshot: guildAName,
+        guildBNameSnapshot: guildBName,
+        scoreA: input.scoreA,
+        scoreB: input.scoreB,
+        winnerGuildId,
+        updatedAt: zaruba.updatedAt,
+      },
+    });
+    for (const { room, edit, playerANickname, playerBNickname } of edits) {
+      await tx.zarubaRoom.update({
+        where: { id: room.id },
+        data: {
+          playerASnapshot: playerANickname,
+          playerBSnapshot: playerBNickname,
+          scoreA: edit.scoreA,
+          scoreB: edit.scoreB,
+        },
+      });
+      if (room.matchId) {
+        await tx.match.updateMany({
+          where: { id: room.matchId },
+          data: {
+            winnerScore: room.winnerSide === "A" ? edit.scoreA : edit.scoreB,
+            loserScore: room.winnerSide === "A" ? edit.scoreB : edit.scoreA,
+          },
+        });
+      }
+    }
+  });
+}
+
+/** Remove one archived room and roll back its linked player statistics. */
+export async function deleteZarubaHistoryRoom(zarubaId: string, roomId: string) {
+  const zaruba = await db.zaruba.findUnique({ where: { id: zarubaId } });
+  if (!zaruba || zaruba.status !== "finished") throw new Error("Заруба не найдена в истории");
+  const room = await db.zarubaRoom.findFirst({ where: { id: roomId, zarubaId } });
+  if (!room) throw new Error("Комната не найдена");
+
+  await db.$transaction(async (tx) => {
+    await rollbackHistoricalRooms(tx, [room]);
+    await tx.zarubaRoom.delete({ where: { id: room.id } });
+
+    for (const userId of [room.playerAId, room.playerBId]) {
+      const remaining = await tx.zarubaRoom.findMany({
+        where: {
+          zarubaId,
+          OR: [{ playerAId: userId }, { playerBId: userId }],
+        },
+        select: { stage: true, playerAId: true, playerBId: true, winnerSide: true, tpPlayerId: true },
+      });
+      const stats = remaining.reduce(
+        (sum, item) => {
+          const won =
+            item.winnerSide === "A" ? item.playerAId === userId : item.playerBId === userId;
+          return {
+            wins: sum.wins + Number(won),
+            losses: sum.losses + Number(!won),
+            tpCount: sum.tpCount + Number(item.tpPlayerId === userId),
+            playedStage: Math.max(sum.playedStage, item.stage),
+          };
+        },
+        { wins: 0, losses: 0, tpCount: 0, playedStage: 0 },
+      );
+      await tx.zarubaPlayer.updateMany({
+        where: { zarubaId, userId },
+        data: {
+          roomsWon: stats.wins,
+          roomsLost: stats.losses,
+          tpCount: stats.tpCount,
+          playedStage: stats.playedStage,
+        },
+      });
+    }
+
+    const scoreA = Math.max(0, zaruba.scoreA - Number(room.winnerSide === "A"));
+    const scoreB = Math.max(0, zaruba.scoreB - Number(room.winnerSide === "B"));
+    const winnerGuildId =
+      scoreA >= zaruba.format && scoreA > scoreB
+        ? zaruba.guildAId
+        : scoreB >= zaruba.format && scoreB > scoreA
+          ? zaruba.guildBId
+          : null;
+    await tx.zaruba.update({
+      where: { id: zarubaId },
+      data: {
+        scoreA,
+        scoreB,
+        winnerGuildId,
+        updatedAt: zaruba.updatedAt,
+      },
+    });
+  });
+}
+
+/** Delete an archived zaruba and roll back every room's linked statistics. */
+export async function deleteZarubaHistory(zarubaId: string) {
+  const zaruba = await db.zaruba.findUnique({
+    where: { id: zarubaId },
+    include: { rooms: true },
+  });
+  if (!zaruba || zaruba.status !== "finished") throw new Error("Заруба не найдена в истории");
+
+  await db.$transaction(async (tx) => {
+    await rollbackHistoricalRooms(tx, zaruba.rooms);
+    await tx.zaruba.delete({ where: { id: zarubaId } });
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1664,6 +1976,11 @@ export async function updateUserWidgetCfg(
               ? item.accent
               : ""
             : prev.accent ?? "",
+        borderWidth: clampNum(item.borderWidth ?? prev.borderWidth, 0, 8, prev.borderWidth ?? 1),
+        borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 6),
+        glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0.6),
+        glowSpeed: clampNum(item.glowSpeed ?? prev.glowSpeed, 0.5, 12, prev.glowSpeed ?? 2.8),
+        rgbSpeed: clampNum(item.rgbSpeed ?? prev.rgbSpeed, 1, 20, prev.rgbSpeed ?? 7),
         anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(item.anim as string)
           ? (item.anim as WidgetAnimStyle)
           : prev.anim ?? "default",

@@ -5,7 +5,6 @@ import { LayoutDashboard, MessageCircle, Radio, Send, UserPlus, Youtube } from "
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { NewsFeed } from "@/components/shared/NewsFeed";
-import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { PlayerCard } from "@/components/shared/PlayerCard";
 import { RowSkeleton } from "@/components/shared/Skeletons";
 import { StreamerAvatar } from "@/components/shared/StreamerAvatar";
@@ -31,20 +30,27 @@ function formatSubs(n: number): string {
 }
 
 function StreamerPreview({ s }: { s: StreamerCard }) {
-  const liveThumb =
-    s.isLive && s.liveVideoId
-      ? `https://i.ytimg.com/vi/${s.liveVideoId}/mqdefault.jpg`
-      : null;
-  const thumb = liveThumb ?? s.thumbnailUrl ?? null;
+  const videoId = s.isLive
+    ? s.liveVideoId ?? s.latestStreamVideoId
+    : s.latestStreamVideoId;
+  const thumb = videoId
+    ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    : s.thumbnailUrl ?? null;
+  const streamTitle = s.isLive ? s.liveTitle ?? s.latestStreamTitle : s.latestStreamTitle;
+  const streamUrl = s.isLive
+    ? `${s.youtubeUrl}/live`
+    : videoId
+      ? `https://www.youtube.com/watch?v=${videoId}`
+      : s.youtubeUrl;
 
   return (
     <div className="row-hover block border-b border-border px-3 py-3 last:border-b-0">
       {/* Мини-превью стрима */}
       <a
-        href={s.isLive ? `${s.youtubeUrl}/live` : s.youtubeUrl}
+        href={streamUrl}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${s.isLive ? "Смотреть трансляцию" : "Открыть канал"} ${s.displayName}`}
+        aria-label={`${s.isLive ? "Смотреть эфир" : videoId ? "Смотреть последнюю трансляцию" : "Открыть канал"} ${s.displayName}`}
         className="relative block aspect-video w-full overflow-hidden rounded-sm border border-border bg-black"
       >
         {thumb ? (
@@ -54,16 +60,12 @@ function StreamerPreview({ s }: { s: StreamerCard }) {
             loading="lazy"
             className={cn(
               "h-full w-full object-cover",
-              !s.isLive && "opacity-40 saturate-50"
+              !videoId && "opacity-40 saturate-50"
             )}
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <PlayerAvatar
-              nickname={s.displayName}
-              size="lg"
-              className="h-12 w-12"
-            />
+            <StreamerAvatar nickname={s.displayName} size="lg" isLive={s.isLive} />
           </div>
         )}
         <div
@@ -77,12 +79,12 @@ function StreamerPreview({ s }: { s: StreamerCard }) {
           </span>
         ) : (
           <span className="absolute left-2 top-2 bg-black/70 px-1.5 py-0.5 font-display text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-            Оффлайн
+            {videoId ? "Последняя трансляция" : "Оффлайн"}
           </span>
         )}
-        {s.isLive && s.liveTitle && (
+        {streamTitle && (
           <span className="absolute inset-x-2 bottom-1.5 line-clamp-1 text-[11px] font-medium text-white/90">
-            {s.liveTitle}
+            {streamTitle}
           </span>
         )}
       </a>
@@ -217,13 +219,13 @@ export function HomeSection({ onNavigate }: { onNavigate: (s: SectionId) => void
   const { data: stats } = useStats();
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 lg:flex lg:h-full lg:min-h-0 lg:flex-col">
       {/* Page title row */}
       <motion.div
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: "easeOut" }}
-        className="flex flex-wrap items-center gap-x-3 gap-y-1"
+        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1"
       >
         <h1 className="section-title text-[14px] text-foreground">Дашборд</h1>
         {stats && (
@@ -241,9 +243,9 @@ export function HomeSection({ onNavigate }: { onNavigate: (s: SectionId) => void
       </motion.div>
 
       {/* Карточка + новости со стримерами. Матчи, топ-100 и гильдии — в своих вкладках. */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-stretch lg:overflow-hidden">
         {/* Левая колонка — моя карточка + новости */}
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
           {meLoading ? (
             <div className="h-64 animate-pulse rounded-md border border-border bg-card" />
           ) : user ? (
@@ -251,11 +253,11 @@ export function HomeSection({ onNavigate }: { onNavigate: (s: SectionId) => void
           ) : (
             <AccessWidget />
           )}
-          <NewsFeed limit={6} />
+          <NewsFeed limit={6} onViewAll={() => onNavigate("news")} />
         </div>
 
         {/* Правая колонка — стримеры */}
-        <div className="min-w-0">
+        <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
           <StreamersWidget onNavigate={onNavigate} />
         </div>
       </div>

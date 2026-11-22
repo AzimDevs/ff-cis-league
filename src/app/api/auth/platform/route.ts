@@ -12,6 +12,19 @@ export async function POST(req: NextRequest) {
   if (!sessionUser) {
     return NextResponse.json({ error: 'Нужно войти в аккаунт' }, { status: 401 })
   }
+  const account = await db.user.findUnique({
+    where: { id: sessionUser.id },
+    select: { role: true },
+  })
+  if (!account) {
+    return NextResponse.json({ error: 'Аккаунт не найден' }, { status: 404 })
+  }
+  if (account.role === 'ADMIN') {
+    return NextResponse.json(
+      { error: 'У администратора нет игровой платформы' },
+      { status: 403 },
+    )
+  }
 
   let body: { platform?: unknown }
   try {

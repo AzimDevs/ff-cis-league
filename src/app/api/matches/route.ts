@@ -6,6 +6,10 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const rows = await db.match.findMany({
+    where: {
+      winner: { role: { not: "ADMIN" } },
+      loser: { role: { not: "ADMIN" } },
+    },
     orderBy: { createdAt: 'desc' },
     take: 50,
     include: {

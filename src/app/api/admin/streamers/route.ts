@@ -153,6 +153,8 @@ export async function PATCH(req: NextRequest) {
     data.subscriberCount = null
     data.isLive = false
     data.liveTitle = null
+    data.latestStreamTitle = null
+    data.latestStreamVideoId = null
     data.lastCheckedAt = null
   }
   if (body.userId !== undefined) {

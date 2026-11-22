@@ -9,16 +9,16 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   const session = await getSessionUser()
   if (!session) {
-    return NextResponse.json({ effect: null })
+    return NextResponse.json({ effect: null, linked: false })
   }
   const row = await db.streamer.findUnique({
     where: { userId: session.id },
-    select: { effect: true },
+    select: { effect: true, id: true },
   })
-  return NextResponse.json({ effect: row?.effect ?? null })
+  return NextResponse.json({ effect: row?.effect ?? null, linked: Boolean(row) })
 }
 
-// Set / clear the visual card effect of the logged-in streamer.
+// Set / clear the visual card effect of the logged-in streamer or admin.
 // Body: { effect: "fire" | "gold" | "neon" | "ice" | "storm" | "skull" | "none" | null }
 export async function PATCH(req: NextRequest) {
   const session = await getSessionUser()
@@ -26,9 +26,9 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Войди в аккаунт' }, { status: 403 })
   }
 
-  if (session.role !== 'STREAMER') {
+  if (session.role !== 'STREAMER' && session.role !== 'ADMIN') {
     return NextResponse.json(
-      { error: 'Эффекты карточки доступны стримерам' },
+      { error: 'Эффекты карточки доступны стримерам и администраторам' },
       { status: 403 },
     )
   }

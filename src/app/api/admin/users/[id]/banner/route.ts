@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth'
+import { isProfileBanner } from '@/lib/profile-banners'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,7 +9,10 @@ export const dynamic = 'force-dynamic'
 const MAX_LENGTH = 4_500_000
 
 function validImage(image: unknown): image is string {
-  return typeof image === 'string' && image.startsWith('data:image/') && image.length <= MAX_LENGTH
+  return (
+    isProfileBanner(image) ||
+    (typeof image === 'string' && image.startsWith('data:image/') && image.length <= MAX_LENGTH)
+  )
 }
 
 export async function POST(

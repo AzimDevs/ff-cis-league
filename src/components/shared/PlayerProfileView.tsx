@@ -9,11 +9,14 @@ import { LevelChip } from "@/components/shared/LevelChip";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { RankBadge } from "@/components/shared/RankBadge";
 import { PlatformChip } from "@/components/shared/PlatformChip";
+import { ProfileBanner } from "@/components/shared/ProfileBanner";
 import { RoleBadge } from "@/components/shared/RoleBadge";
 import { StatTile } from "@/components/shared/StatTile";
+import { StreamerAccountPanel } from "@/components/shared/StreamerAccountPanel";
 import { TimeAgo } from "@/components/shared/NewsTagBadge";
 import { usePlayerProfile } from "@/hooks/use-data";
 import { getLevelProgress } from "@/lib/elo";
+import type { PublicAdminUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
 
@@ -71,9 +74,54 @@ export function PlayerProfileView({
           }
         />
       ) : (
-        <PlayerProfileBody playerId={id} onOpenPlayer={openPlayer} />
+        data.player.role === "ADMIN" ? (
+          <AdminProfileBody player={data.player} />
+        ) : (
+          <PlayerProfileBody playerId={id} onOpenPlayer={openPlayer} />
+        )
       )}
     </div>
+  );
+}
+
+function AdminProfileBody({ player }: { player: PublicAdminUser }) {
+  return (
+    <motion.article
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
+      className="max-w-2xl overflow-hidden rounded-md border-x border-b border-border bg-card"
+    >
+      <div className={cn("relative", !player.bannerUrl && "flex items-center p-4 md:p-5")}>
+        {player.bannerUrl && <ProfileBanner src={player.bannerUrl} asBackground />}
+        <div
+          className={cn(
+            "z-30 flex min-w-0 items-center gap-4",
+            player.bannerUrl
+              ? "absolute inset-x-4 bottom-9 items-end md:inset-x-5 md:bottom-10"
+              : "relative w-full",
+          )}
+        >
+          <div className={cn("relative shrink-0", player.bannerUrl && "rounded-full border-4 border-card bg-card")}>
+            <PlayerAvatar
+              nickname={player.nickname}
+              size="xl"
+              playerId={player.id}
+              hasAvatar={player.hasAvatar}
+              version={player.avatarVersion}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-display text-xl font-bold uppercase leading-tight md:text-2xl">
+              {player.nickname}
+            </h2>
+            <div className="mt-1.5">
+              <RoleBadge role={player.role} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </motion.article>
   );
 }
 
@@ -86,7 +134,7 @@ function PlayerProfileBody({
 }) {
   // usePlayerProfile was already fetched above; reuse the cache.
   const { data } = usePlayerProfile(playerId);
-  if (!data) return null;
+  if (!data || data.player.role === "ADMIN") return null;
 
   const { player, matches, eloHistory } = data;
   const lp = getLevelProgress(player.elo);
@@ -101,24 +149,34 @@ function PlayerProfileBody({
     >
       {/* Левая колонка: карточка игрока */}
       <div className="space-y-3">
-        <article className="overflow-hidden rounded-md border border-border bg-card">
-          <div aria-hidden="true" className="h-0.5 w-full bg-brand" />
-          {player.bannerUrl ? (
-            <div aria-hidden="true" className="relative h-24 w-full overflow-hidden sm:h-28">
-              <img src={player.bannerUrl} alt="" className="h-full w-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-card" />
-            </div>
-          ) : null}
-          <div className={cn("p-4 md:p-5", player.bannerUrl && "pt-3")}>
+        <article className="overflow-hidden rounded-md border-x border-b border-border bg-card">
+          <div className={cn("relative", !player.bannerUrl && "flex items-center p-4 md:p-5")}>
+            {player.bannerUrl && (
+              <ProfileBanner src={player.bannerUrl} asBackground />
+            )}
             {/* Header */}
-            <div className="flex items-center gap-4">
-              <PlayerAvatar
-                nickname={player.nickname}
-                size="xl"
-                playerId={player.id}
-                hasAvatar={player.hasAvatar}
-                version={player.avatarVersion}
-              />
+            <div
+              className={cn(
+                "z-30 flex min-w-0 items-center gap-4",
+                player.bannerUrl
+                  ? "absolute inset-x-4 bottom-9 items-end md:inset-x-5 md:bottom-10"
+                  : "relative w-full",
+              )}
+            >
+              <div
+                className={cn(
+                  "relative shrink-0",
+                  player.bannerUrl && "rounded-full border-4 border-card bg-card",
+                )}
+              >
+                <PlayerAvatar
+                  nickname={player.nickname}
+                  size="xl"
+                  playerId={player.id}
+                  hasAvatar={player.hasAvatar}
+                  version={player.avatarVersion}
+                />
+              </div>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-display text-xl font-bold uppercase leading-tight md:text-2xl">
                   {player.nickname}
@@ -139,13 +197,15 @@ function PlayerProfileBody({
                 </div>
               </div>
               <LevelChip
-                size="lg"
+                size="xl"
                 withProgress
                 elo={player.elo}
                 level={player.level}
               />
             </div>
+          </div>
 
+          <div className="px-4 pb-4 md:px-5 md:pb-5">
             {/* ELO + rank */}
             <div className="mt-4 flex items-center justify-between gap-4 rounded-md border border-border bg-accent/50 px-4 py-3">
               <div>
@@ -180,7 +240,7 @@ function PlayerProfileBody({
                 </div>
               ) : (
                 <div className="rounded-md border border-dashed border-border px-3.5 py-2.5 text-sm font-semibold text-muted-foreground">
-                  Вне топ-100
+                  "Вне топ-100"
                 </div>
               )}
             </div>
@@ -196,6 +256,9 @@ function PlayerProfileBody({
               <StatTile label="Заруб" value={totalMatches} />
               <StatTile label="Хэдшоты" value={player.headshots} accent="gold" />
             </div>
+            {player.role === "STREAMER" && (
+              <StreamerAccountPanel userId={player.id} />
+            )}
           </div>
         </article>
 

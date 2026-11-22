@@ -81,6 +81,17 @@ function StreamerItem({ streamer }: { streamer: StreamerCard }) {
 
   const effect = streamerEffectByKey(streamer.effect);
   const EffectIcon = effect?.icon;
+  const streamVideoId = streamer.isLive
+    ? streamer.liveVideoId ?? streamer.latestStreamVideoId
+    : streamer.latestStreamVideoId;
+  const streamTitle = streamer.isLive
+    ? streamer.liveTitle ?? streamer.latestStreamTitle
+    : streamer.latestStreamTitle;
+  const streamUrl = streamer.isLive
+    ? `${streamer.youtubeUrl}/live`
+    : streamVideoId
+      ? `https://www.youtube.com/watch?v=${streamVideoId}`
+      : streamer.youtubeUrl;
 
   return (
     <motion.article
@@ -120,11 +131,37 @@ function StreamerItem({ streamer }: { streamer: StreamerCard }) {
         <StatusBadge status={streamer.status} />
       </div>
 
-      {streamer.isLive && streamer.liveTitle && (
-        <div className="mt-3 flex items-start gap-2 rounded border border-loss/30 bg-loss/10 px-3 py-2">
-          <Radio className="mt-0.5 h-4 w-4 shrink-0 text-white" />
-          <p className="line-clamp-2 text-xs text-foreground/85">{streamer.liveTitle}</p>
-        </div>
+      {(streamVideoId || streamTitle) && (
+        <a
+          href={streamUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${streamer.isLive ? "Смотреть эфир" : "Смотреть последнюю трансляцию"} ${streamer.displayName}`}
+          className="group relative mt-3 block aspect-video overflow-hidden rounded-md border border-border bg-black"
+        >
+          {streamVideoId ? (
+            <img
+              src={`https://i.ytimg.com/vi/${streamVideoId}/hqdefault.jpg`}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          ) : null}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-black/20" />
+          <span
+            className={cn(
+              "absolute left-2 top-2 rounded px-2 py-1 font-display text-[9px] font-bold uppercase tracking-wider text-white",
+              streamer.isLive ? "bg-loss" : "bg-black/70",
+            )}
+          >
+            {streamer.isLive ? "В эфире" : "Последняя трансляция"}
+          </span>
+          {streamTitle && (
+            <p className="absolute inset-x-2 bottom-2 line-clamp-2 text-xs font-semibold text-white drop-shadow">
+              {streamTitle}
+            </p>
+          )}
+        </a>
       )}
 
       <div className="mt-4 grid grid-cols-2 gap-3">
@@ -228,7 +265,6 @@ export function StreamersSection() {
       <SectionHeader
         title="Стримеры"
         badge="YouTube"
-        subtitle="Аватарка и статус канала тянутся с YouTube в реальном времени: аватарка — из шапки канала, оффлайн ⇄ онлайн переключается сам каждые ~30 секунд. Нажми «Смотреть», чтобы перейти на трансляцию."
       />
 
       {isLoading ? (

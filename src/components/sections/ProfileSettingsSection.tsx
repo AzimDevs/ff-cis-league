@@ -17,8 +17,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { useMe, useSetBanner, useSetStreamerEffect, useStreamerEffect, useToastError } from "@/hooks/use-data";
-import { fileToAvatarDataUrl } from "@/lib/avatar-client";
+import { fileToBannerDataUrl } from "@/lib/avatar-client";
+import { ProfileBanner } from "@/components/shared/ProfileBanner";
 import { STREAMER_EFFECTS, streamerEffectByKey } from "@/lib/streamer-effects";
+import { PROFILE_BANNERS } from "@/lib/profile-banners";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,10 +28,6 @@ import { cn } from "@/lib/utils";
  * по-настоящему (для STREAMER/ADMIN); остальные разделы — витрина грядущего
  * магазина профиля («Скоро будет доступно»).
  */
-
-const PRESET_BANNERS = [
-  { src: "/banners/banner-01.png", label: "Стримеры FFCL — баннер №1" },
-];
 
 function LockedNote({ text }: { text: string }) {
   return (
@@ -47,8 +45,8 @@ function LockedNote({ text }: { text: string }) {
 
 function EffectsBlock() {
   const { data: me } = useMe();
-  const isStreamer = me?.role === "STREAMER";
-  const { data: current } = useStreamerEffect(isStreamer);
+  const canSetEffect = me?.role === "STREAMER" || me?.role === "ADMIN";
+  const { data: current, isLoading: effectLoading } = useStreamerEffect(canSetEffect);
   const setEffect = useSetStreamerEffect();
   const toastError = useToastError();
   const activeKey = current?.effect ?? null;
@@ -79,11 +77,11 @@ function EffectsBlock() {
           </p>
         </div>
         <span className="ml-auto inline-flex items-center gap-1 rounded border border-[#FFDD00]/50 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]">
-          {isStreamer ? "Доступно" : "Стримерам"}
+          {canSetEffect ? "Доступно" : "Стримерам"}
         </span>
       </div>
 
-      {!isStreamer ? (
+      {!canSetEffect ? (
         <div className="mt-3 space-y-2">
           <LockedNote text="Эффекты выбирают стримеры платформы. Остальным — после запуска магазина профиля." />
           <div className="grid grid-cols-3 gap-2 opacity-50 sm:grid-cols-6" aria-hidden="true">
@@ -96,12 +94,15 @@ function EffectsBlock() {
         </div>
       ) : (
         <div className="mt-3 space-y-3">
+          {!effectLoading && !current?.linked && (
+            <LockedNote text="Сначала привяжи YouTube-канал к аккаунту в админ-панели — тогда эффект появится на его карточке." />
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {/* Без эффекта */}
             <button
               type="button"
               onClick={() => choose(null)}
-              disabled={setEffect.isPending}
+              disabled={setEffect.isPending || !current?.linked}
               aria-pressed={activeKey === null}
               className={cn(
                 "group flex flex-col items-center justify-center gap-1.5 rounded-md border p-3 text-center transition-colors",
@@ -129,7 +130,7 @@ function EffectsBlock() {
                   key={e.key}
                   type="button"
                   onClick={() => choose(e.key)}
-                  disabled={setEffect.isPending}
+                  disabled={setEffect.isPending || !current?.linked}
                   aria-pressed={selected}
                   title={e.description}
                   className={cn(
@@ -140,11 +141,12 @@ function EffectsBlock() {
                   )}
                 >
                   {/* Мини-превью карточки с живым эффектом */}
-                  <span className="relative block h-12 w-full overflow-hidden rounded-md border border-border bg-black/60">
-                    <span
-                      aria-hidden="true"
-                      className={cn("fx-card absolute inset-0", `fx-card--${e.key}`)}
-                    />
+                  <span
+                    className={cn(
+                      "fx-card relative flex h-12 w-full items-center justify-center overflow-hidden rounded-md border border-border bg-black/60",
+                      `fx-card--${e.key}`,
+                    )}
+                  >
                     <e.icon
                       aria-hidden="true"
                       className="relative z-[1] h-5 w-5"
@@ -202,32 +204,21 @@ function BannerBlock() {
   /** Пресет из библиотеки: скачиваем файл и превращаем в data URL. */
   function applyPreset(src: string, tag: string) {
     setApplying(tag);
-    fetch(src)
-      .then((r) => {
-        if (!r.ok) throw new Error("Баннер недоступен");
-        return r.blob();
-      })
-      .then(
-        (blob) =>
-          new Promise<string>((resolve, reject) => {
-            const fr = new FileReader();
-            fr.onload = () => resolve(String(fr.result));
-            fr.onerror = () => reject(new Error("Не удалось прочитать файл"));
-            fr.readAsDataURL(blob);
-          }),
-      )
-      .then((dataUrl) => applyImage(dataUrl, tag))
-      .catch((e) => {
-        toastError(e, "Не удалось установить баннер");
-        setApplying(null);
-      });
+    setBanner.mutate(
+      { image: src },
+      {
+        onSuccess: () => toast.success("Баннер установлен — фон карточки обновлён"),
+        onError: (e) => toastError(e, "Не удалось установить баннер"),
+        onSettled: () => setApplying(null),
+      },
+    );
   }
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setApplying("upload");
     try {
-      const dataUrl = await fileToAvatarDataUrl(file);
+      const dataUrl = await fileToBannerDataUrl(file);
       applyImage(dataUrl, "upload");
     } catch (e) {
       toastError(e, "Не удалось обработать картинку");
@@ -259,24 +250,26 @@ function BannerBlock() {
       {!canUse ? (
         <div className="mt-3 space-y-2">
           <LockedNote text="Первый баннер уже доступен стримерам и админам. Для игроков откроется вместе с магазином профиля." />
-          <div className="h-24 overflow-hidden rounded-md border border-border opacity-50" aria-hidden="true">
-            <img src={PRESET_BANNERS[0].src} alt="" className="h-full w-full object-cover" />
+          <div className="overflow-hidden rounded-md border border-border opacity-50">
+            <ProfileBanner
+              src={PROFILE_BANNERS[0].src}
+              className="aspect-[5/2] w-full"
+            />
           </div>
         </div>
       ) : (
         <div className="mt-3 space-y-3">
           {/* Превью текущего баннера */}
-          <div className="relative h-24 overflow-hidden rounded-md border border-border bg-black/60 sm:h-28">
+          <div className="relative overflow-hidden rounded-md border border-border bg-black/60">
             {current ? (
               <>
-                <img src={current} alt="Текущий баннер профиля" className="h-full w-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/70" />
+                <ProfileBanner src={current} className="aspect-[5/2] w-full" />
                 <span className="absolute bottom-1.5 left-2 text-[10px] font-bold uppercase tracking-wider text-white/80">
                   Текущий баннер
                 </span>
               </>
             ) : (
-              <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">
+              <div className="flex h-36 items-center justify-center text-[11px] text-muted-foreground sm:h-44">
                 Баннер не установлен — карточка со стандартным фоном
               </div>
             )}
@@ -286,23 +279,33 @@ function BannerBlock() {
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Библиотека баннеров
             </span>
-            <div className="flex flex-wrap gap-2">
-              {PRESET_BANNERS.map((b, i) => (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {PROFILE_BANNERS.map((b, i) => (
                 <button
                   key={b.src}
                   type="button"
                   disabled={setBanner.isPending || applying !== null}
                   onClick={() => applyPreset(b.src, `preset-${i}`)}
-                  className="group relative h-16 w-40 overflow-hidden rounded-md border border-border transition-colors hover:border-[#FFDD00]"
+                  aria-pressed={current === b.src}
+                  className={cn(
+                    "group relative overflow-hidden rounded-md border text-left transition-colors hover:border-[#FFDD00]",
+                    current === b.src ? "border-[#FFDD00]" : "border-border",
+                  )}
                   title={`Поставить: ${b.label}`}
                 >
-                  <img src={b.src} alt={b.label} className="h-full w-full object-cover" />
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-[10px] font-bold uppercase tracking-wider text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  <img
+                    src={b.src}
+                    alt=""
+                    loading="lazy"
+                    className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <span className="flex min-h-8 items-center justify-between gap-1 bg-card px-2 text-[10px] font-semibold">
+                    <span className="truncate">{b.label}</span>
                     {applying === `preset-${i}` ? (
-                      <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-                    ) : (
-                      "Поставить"
-                    )}
+                      <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : current === b.src ? (
+                      <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FFDD00]" />
+                    ) : null}
                   </span>
                 </button>
               ))}
@@ -355,8 +358,8 @@ function BannerBlock() {
             )}
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Картинка обрежется в ленту сверху карточки (как в OBS-баннере канала).
-            До ~3 МБ, PNG/JPG/WebP.
+            Широкое изображение сохранит пропорции; анимированные баннеры тоже поддерживаются.
+            До 12 МБ, PNG/JPG/WebP/GIF.
           </p>
         </div>
       )}
@@ -387,7 +390,6 @@ export function ProfileSettingsSection() {
       <SectionHeader
         title="Настройка профиля"
         badge="Новое"
-        subtitle="Эффекты карточки стримера и баннер профиля работают уже сейчас. Шапки и рамки аватара появятся вместе с магазином профиля."
       />
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:items-start">

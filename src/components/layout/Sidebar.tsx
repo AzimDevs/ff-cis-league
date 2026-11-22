@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Newspaper,
   Palette,
   ShieldCheck,
   ShoppingBag,
@@ -21,14 +22,15 @@ import { LevelChip } from "@/components/shared/LevelChip";
 import { Logo } from "@/components/shared/Logo";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { RankBadge } from "@/components/shared/RankBadge";
+import { RoleBadge } from "@/components/shared/RoleBadge";
 import { useLogout, useMe } from "@/hooks/use-data";
 import { SIDEBAR_MAIN_ITEMS, SECTION_LABELS, type SectionId } from "@/lib/sections";
-import { APP_VERSION } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
 
 const NAV_ICONS: Record<SectionId, LucideIcon> = {
   home: LayoutDashboard,
+  news: Newspaper,
   matches: Swords,
   zarubaAdmin: Gamepad2,
   leaderboard: Trophy,
@@ -143,12 +145,18 @@ function ProfileWidget({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
           <div className="truncate font-display text-sm font-bold uppercase leading-tight">
             {user.nickname}
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span className="tabular-nums">{user.elo} ЭЛО</span>
-            {user.rank !== null && <RankBadge rank={user.rank} size="sm" />}
-          </div>
+          {user.role === "ADMIN" ? (
+            <div className="mt-1">
+              <RoleBadge role={user.role} />
+            </div>
+          ) : (
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="tabular-nums">{user.elo} ЭЛО</span>
+              {user.rank !== null && <RankBadge rank={user.rank} size="sm" />}
+            </div>
+          )}
         </div>
-        <LevelChip level={user.level} size="sm" />
+        {user.role !== "ADMIN" && <LevelChip level={user.level} size="sm" />}
       </button>
       <button
         onClick={() => logout.mutate()}
@@ -180,11 +188,6 @@ function SidebarContent({ onNavigate }: { onNavigate: (s: SectionId) => void }) 
 
       <div className="shrink-0 border-t border-border">
         <ProfileWidget onNavigate={onNavigate} />
-        <div className="px-4 pb-3">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/60">
-            FFCL {APP_VERSION}
-          </span>
-        </div>
       </div>
     </div>
   );

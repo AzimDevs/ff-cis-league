@@ -14,6 +14,7 @@ import {
   Plus,
   Radio,
   RotateCcw,
+  Settings2,
   Swords,
   Trash2,
   Trophy,
@@ -137,7 +138,6 @@ export function ZarubaManageSection() {
       <SectionHeader
         title="Управление зарубами"
         badge="Пульт"
-        subtitle="Напиши названия двух гильдий и имена игроков — карточки создадутся сами. Комната: 1 на 1 до 4 побед раундов (4:3, 4:2, 4:1, 4:0), победитель приносит гильдии очко. При ничьей ровно по половине цели (3:3 при цели 6) начинается этап 2 — тай-брейк победителей. Первая гильдия, набравшая цель, побеждает."
       />
 
       <AnimatePresence>
@@ -1443,13 +1443,13 @@ const WIDGET_EST: Record<WidgetCardKey, { w: number; h: number }> = {
 
 /** Дефолтная раскладка (должна совпадать с DEF в route.ts виджета). */
 const WIDGET_DEF: Record<WidgetCardKey, WidgetLayoutItem> = {
-  guildA: { x: 2.5, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
-  guildB: { x: 66.7, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
-  score: { x: 40.8, y: 4.6, ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
-  playerA: { x: 2.5, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
-  playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
-  rounds: { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
-  anim: { x: 0, y: 0, ws: 1, on: true, w: 0, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", anim: "default", animSpeed: 600 },
+  guildA: { x: 2.5, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  guildB: { x: 66.7, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  score: { x: 40.8, y: 4.6, ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  playerA: { x: 2.5, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  rounds: { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  anim: { x: 0, y: 0, ws: 1, on: true, w: 0, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
 };
 
 const ANIM_OPTIONS: Array<{ v: WidgetAnimStyle; label: string }> = [
@@ -1459,13 +1459,17 @@ const ANIM_OPTIONS: Array<{ v: WidgetAnimStyle; label: string }> = [
   { v: "slide", label: "Slide" },
   { v: "fade", label: "Fade" },
   { v: "flash", label: "Flash" },
+  { v: "bounce", label: "Пружина" },
+  { v: "zoom", label: "Масштаб" },
+  { v: "tilt", label: "Наклон" },
+  { v: "glow", label: "Свечение" },
+  { v: "rgb", label: "RGB-подсветка" },
 ];
 
 const FIELD_OPTIONS: Array<{ f: keyof WidgetPlayerFields; label: string }> = [
   { f: "wr", label: "WR" },
   { f: "wins", label: "Победы" },
   { f: "losses", label: "Поражения" },
-  { f: "streak", label: "Серия" },
   { f: "elo", label: "ЭЛО" },
   { f: "spark", label: "График" },
   { f: "rank", label: "Топ" },
@@ -1550,6 +1554,7 @@ function WidgetPanel() {
   const [bg, setBg] = useState("#000000");
   const [scale, setScale] = useState<number>(1.25);
   const [copied, setCopied] = useState<string | null>(null);
+  const [advancedKey, setAdvancedKey] = useState<WidgetCardKey | null>(null);
   const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => defaultWidgetCfg());
   const [idle, setIdle] = useState<WidgetIdleData>({
     guildA: "",
@@ -1668,8 +1673,19 @@ function WidgetPanel() {
   }
 
   function setItem(key: WidgetCardKey, p: Partial<WidgetLayoutItem>, immediate = false) {
-    setCfg((c) => ({ ...c, keys: { ...c.keys, [key]: { ...c.keys[key], ...p } } }));
-    queuePatch({ keys: { [key]: p } }, immediate);
+    const enableAnimations = p.anim === "glow" || p.anim === "rgb";
+    setCfg((c) => ({
+      ...c,
+      ...(enableAnimations ? { animGlobal: true } : {}),
+      keys: { ...c.keys, [key]: { ...c.keys[key], ...p } },
+    }));
+    queuePatch(
+      {
+        keys: { [key]: p },
+        ...(enableAnimations ? { animGlobal: true } : {}),
+      },
+      immediate,
+    );
   }
 
   function setGlobal(p: { animGlobal?: boolean; animPopScore?: boolean }) {
@@ -1686,6 +1702,11 @@ function WidgetPanel() {
       zoom: src.zoom,
       bgOpacity: src.bgOpacity,
       accent: src.accent,
+      borderWidth: src.borderWidth,
+      borderRadius: src.borderRadius,
+      glowIntensity: src.glowIntensity,
+      glowSpeed: src.glowSpeed,
+      rgbSpeed: src.rgbSpeed,
       anim: src.anim,
       animSpeed: src.animSpeed,
     };
@@ -1698,9 +1719,19 @@ function WidgetPanel() {
       for (const k of Object.keys(keys)) {
         next[k] = { ...next[k], ...styling };
       }
-      return { ...c, keys: next };
+      return {
+        ...c,
+        ...(src.anim === "glow" || src.anim === "rgb" ? { animGlobal: true } : {}),
+        keys: next,
+      };
     });
-    queuePatch({ keys }, true);
+    queuePatch(
+      {
+        keys,
+        ...(src.anim === "glow" || src.anim === "rgb" ? { animGlobal: true } : {}),
+      },
+      true,
+    );
   }
 
   function resetItem(key: WidgetCardKey) {
@@ -2272,6 +2303,15 @@ function WidgetPanel() {
                       variant="outline"
                       size="sm"
                       className="h-7 px-2.5 text-[11px]"
+                      onClick={() => setAdvancedKey(key)}
+                    >
+                      <Settings2 className="mr-1.5 h-3 w-3" aria-hidden="true" />
+                      Свечение и рамка
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
                       onClick={() => applyToAll(key)}
                     >
                       Применить ко всем
@@ -2290,6 +2330,69 @@ function WidgetPanel() {
               </details>
             );
           })}
+          <Dialog open={advancedKey !== null} onOpenChange={(open) => !open && setAdvancedKey(null)}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="font-display uppercase">
+                  Настройка свечения и рамки
+                </DialogTitle>
+                <DialogDescription>
+                  {advancedKey ? `Оформление карточки «${WIDGET_LIST.find((item) => item.key === advancedKey)?.label}»` : ""}
+                </DialogDescription>
+              </DialogHeader>
+              {advancedKey && cfg.keys[advancedKey] && (() => {
+                const item = cfg.keys[advancedKey];
+                const label = WIDGET_LIST.find((entry) => entry.key === advancedKey)?.label ?? advancedKey;
+                return (
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <Label>Эффект подсветки</Label>
+                      <Select
+                        value={item.anim ?? "default"}
+                        onValueChange={(value) => setItem(advancedKey, { anim: value as WidgetAnimStyle }, true)}
+                      >
+                        <SelectTrigger aria-label={`Эффект подсветки: ${label}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ANIM_OPTIONS.filter((option) => ["default", "none", "glow", "rgb"].includes(option.v)).map((option) => (
+                            <SelectItem key={option.v} value={option.v}>{option.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {([
+                        { label: "Толщина рамки, px", value: item.borderWidth ?? 1, min: 0, max: 8, step: 0.5, field: "borderWidth" },
+                        { label: "Скругление, px", value: item.borderRadius ?? 6, min: 0, max: 32, step: 1, field: "borderRadius" },
+                        { label: "Сила свечения", value: item.glowIntensity ?? 0.6, min: 0, max: 2, step: 0.05, field: "glowIntensity" },
+                        { label: "Скорость свечения, сек", value: item.glowSpeed ?? 2.8, min: 0.5, max: 12, step: 0.1, field: "glowSpeed" },
+                        { label: "Скорость RGB, сек", value: item.rgbSpeed ?? 7, min: 1, max: 20, step: 0.5, field: "rgbSpeed" },
+                      ] as const).map((setting) => (
+                        <div key={setting.field} className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label className="text-[11px]">{setting.label}</Label>
+                            <span className="text-[11px] tabular-nums text-muted-foreground">
+                              {setting.value.toFixed(setting.step < 0.1 ? 2 : setting.step < 1 ? 1 : 0)}
+                            </span>
+                          </div>
+                          <Slider
+                            aria-label={`${setting.label}: ${label}`}
+                            min={setting.min}
+                            max={setting.max}
+                            step={setting.step}
+                            value={[setting.value]}
+                            onValueChange={([value]) => setItem(advancedKey, { [setting.field]: value })}
+                            onValueCommit={([value]) => setItem(advancedKey, { [setting.field]: value }, true)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </DialogContent>
+          </Dialog>
         </div>
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">

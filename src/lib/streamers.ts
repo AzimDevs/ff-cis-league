@@ -35,6 +35,8 @@ async function refreshOne(streamerId: string, apiKey: string | null): Promise<vo
           liveTitle: info.liveTitle,
           thumbnailUrl: info.thumbnailUrl,
           liveVideoId: info.liveVideoId,
+          latestStreamTitle: info.latestStreamTitle,
+          latestStreamVideoId: info.latestStreamVideoId,
           lastCheckedAt: new Date(),
         },
       })

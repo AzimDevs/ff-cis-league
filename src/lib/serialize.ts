@@ -5,6 +5,7 @@ import type { GuildBrief, PublicUser, Role } from '@/lib/types'
 
 export async function getTopRankMap(): Promise<Map<string, number>> {
   const top = await db.user.findMany({
+    where: { role: { not: 'ADMIN' } },
     orderBy: [{ elo: 'desc' }, { wins: 'desc' }, { winStreak: 'desc' }, { nickname: 'asc' }],
     take: 100,
     select: { id: true },
@@ -31,13 +32,23 @@ export interface UserLike {
 }
 
 export function toPublicUser(user: UserLike, rankMap: Map<string, number>): PublicUser {
+  const profile = {
+    id: user.id,
+    nickname: user.nickname,
+    hasAvatar: user.hasAvatar ?? false,
+    avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
+    bannerUrl: user.bannerUrl ?? null,
+  }
+  if (user.role === 'ADMIN') {
+    return { ...profile, role: 'ADMIN' }
+  }
+
   const guild: GuildBrief | null = user.guild
     ? { id: user.guild.id, name: user.guild.name }
     : null
   return {
-    id: user.id,
-    nickname: user.nickname,
-    role: user.role as Role,
+    ...profile,
+    role: user.role as Exclude<Role, 'ADMIN'>,
     wins: user.wins,
     losses: user.losses,
     elo: user.elo,
@@ -48,8 +59,5 @@ export function toPublicUser(user: UserLike, rankMap: Map<string, number>): Publ
     rank: rankMap.get(user.id) ?? null,
     guild,
     platform: user.platform ?? null,
-    hasAvatar: user.hasAvatar ?? false,
-    avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
-    bannerUrl: user.bannerUrl ?? null,
   }
 }

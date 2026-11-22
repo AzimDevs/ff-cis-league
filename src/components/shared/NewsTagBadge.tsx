@@ -1,8 +1,8 @@
 "use client";
 
-import { CalendarClock, Flame, Newspaper, Skull, Trophy } from "lucide-react";
+import { CalendarClock, Eye, Flame, Newspaper, Skull, Trophy } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { NewsTag } from "@/lib/types";
+import { NEWS_TAGS, type NewsTag } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const NEWS_TAG_META: Record<
@@ -29,14 +29,23 @@ export const NEWS_TAG_META: Record<
     icon: Newspaper,
     className: "border-brand/40 bg-brand/10 text-brand",
   },
+  LEAK: {
+    label: "Сливы",
+    icon: Eye,
+    className: "border-[#FF8A3D]/40 bg-[#FF8A3D]/10 text-[#FF8A3D]",
+  },
 };
 
-export const NEWS_TAG_OPTIONS: { value: NewsTag; label: string }[] = [
-  { value: "NEWS", label: "Новость" },
-  { value: "STREAK", label: "Без поражений (серия)" },
-  { value: "UPSET", label: "Сенсация / минус" },
-  { value: "TOURNAMENT", label: "Турнир" },
-];
+const NEWS_TAG_LABELS: Record<NewsTag, string> = {
+  NEWS: "Новость",
+  STREAK: "Без поражений (серия)",
+  UPSET: "Сенсация / минус",
+  TOURNAMENT: "Турнир",
+  LEAK: "Сливы",
+};
+
+export const NEWS_TAG_OPTIONS: { value: NewsTag; label: string }[] =
+  NEWS_TAGS.map((value) => ({ value, label: NEWS_TAG_LABELS[value] }));
 
 export function NewsTagBadge({
   tag,

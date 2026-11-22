@@ -33,6 +33,8 @@ export function RankBadge({
   children,
   glow,
 }: RankBadgeProps) {
+  if (!Number.isFinite(rank)) return null;
+
   const r = Math.max(1, Math.round(rank));
   const style = rankBadgeStyle(r);
   const s = SIZES[size];

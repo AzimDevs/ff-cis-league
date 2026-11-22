@@ -1,5 +1,6 @@
 export const SECTIONS = [
   "home",
+  "news",
   "matches",
   "zarubaAdmin",
   "leaderboard",
@@ -15,6 +16,7 @@ export type SectionId = (typeof SECTIONS)[number];
 
 export const SECTION_LABELS: Record<SectionId, string> = {
   home: "Дашборд",
+  news: "Новости",
   matches: "Зарубы",
   zarubaAdmin: "Управление зарубами",
   leaderboard: "Топ-100",
@@ -29,10 +31,10 @@ export const SECTION_LABELS: Record<SectionId, string> = {
 /** Items shown in the sidebar main menu (profile & contacts live at the bottom). */
 export const SIDEBAR_MAIN_ITEMS: SectionId[] = [
   "home",
+  "news",
   "matches",
   "leaderboard",
   "guilds",
   "streamers",
   "shop",
-  "profileSettings",
 ];

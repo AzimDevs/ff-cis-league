@@ -9,12 +9,14 @@ const SIZES = {
   sm: 24,
   md: 32,
   lg: 56,
+  xl: 72,
 } as const;
 
 const PROGRESS_H = {
   sm: "h-1 w-6",
   md: "h-1 w-8",
   lg: "h-1.5 w-11",
+  xl: "h-2 w-14",
 } as const;
 
 export interface LevelChipProps {

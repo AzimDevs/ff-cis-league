@@ -8,10 +8,22 @@ export interface GuildBrief {
   name: string
 }
 
-export interface PublicUser {
+export interface PublicUserBase {
   id: string
   nickname: string
   role: Role
+  hasAvatar: boolean
+  avatarVersion: number | null
+  /** Баннер профиля (data URL): фон карточки игрока. Опционально. */
+  bannerUrl?: string | null
+}
+
+export interface PublicAdminUser extends PublicUserBase {
+  role: 'ADMIN'
+}
+
+export interface PublicPlayerUser extends PublicUserBase {
+  role: 'PLAYER' | 'STREAMER'
   wins: number
   losses: number
   elo: number
@@ -23,11 +35,9 @@ export interface PublicUser {
   rank: number | null
   guild: GuildBrief | null
   platform: string | null
-  hasAvatar: boolean
-  avatarVersion: number | null
-  /** Баннер профиля (data URL): фон карточки игрока. Опционально. */
-  bannerUrl?: string | null
 }
+
+export type PublicUser = PublicAdminUser | PublicPlayerUser
 
 export interface LeaderboardPlayer {
   id: string
@@ -84,8 +94,11 @@ export interface StreamerCard {
   subscriberCount: number | null
   isLive: boolean
   liveTitle: string | null
+  latestStreamTitle: string | null
+  latestStreamVideoId: string | null
   lastCheckedAt: string | null
   status: StreamerStatus
+  userId: string | null
   userNickname: string | null
   thumbnailUrl: string | null
   liveVideoId: string | null
@@ -128,7 +141,7 @@ export interface AdminStreamerRow {
   contactValue: string | null
 }
 
-export interface AdminUserRow extends PublicUser {
+export type AdminUserRow = PublicUser & {
   createdAt: string
   guildId: string | null
 }
@@ -138,7 +151,8 @@ export interface AdminSettings {
   youtubeApiKey: string
 }
 
-export type NewsTag = 'NEWS' | 'STREAK' | 'UPSET' | 'TOURNAMENT'
+export const NEWS_TAGS = ['NEWS', 'STREAK', 'UPSET', 'TOURNAMENT', 'LEAK'] as const
+export type NewsTag = (typeof NEWS_TAGS)[number]
 
 export interface NewsCard {
   id: string
@@ -207,7 +221,19 @@ export interface ZarubaStreamerChip {
 }
 
 /** Стиль анимации одной карточки виджета. */
-export const WIDGET_ANIM_STYLES = ['default', 'none', 'pop', 'slide', 'fade', 'flash'] as const
+export const WIDGET_ANIM_STYLES = [
+  'default',
+  'none',
+  'pop',
+  'slide',
+  'fade',
+  'flash',
+  'bounce',
+  'zoom',
+  'tilt',
+  'glow',
+  'rgb',
+] as const
 export type WidgetAnimStyle = (typeof WIDGET_ANIM_STYLES)[number]
 
 /** Видимость отдельных полей карточки игрока (undefined = показывать всё). */
@@ -245,6 +271,16 @@ export interface WidgetLayoutItem {
   bgOpacity?: number
   /** Свой акцентный цвет карточки ('' = наследовать глобальный). */
   accent?: string
+  /** Thickness of the card border in CSS pixels. */
+  borderWidth?: number
+  /** Corner radius in CSS pixels. */
+  borderRadius?: number
+  /** Glow strength from 0 to 2. */
+  glowIntensity?: number
+  /** Accent glow pulse duration in seconds. */
+  glowSpeed?: number
+  /** RGB cycle duration in seconds. */
+  rgbSpeed?: number
   /** Стиль анимации этой карточки. */
   anim?: WidgetAnimStyle
   /** Длительность анимации в мс. */

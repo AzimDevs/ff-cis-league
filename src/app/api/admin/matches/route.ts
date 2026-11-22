@@ -36,6 +36,10 @@ function serialize(m: {
 
 async function listAll(): Promise<AdminMatchRow[]> {
   const rows = await db.match.findMany({
+    where: {
+      winner: { role: { not: 'ADMIN' } },
+      loser: { role: { not: 'ADMIN' } },
+    },
     orderBy: { createdAt: 'desc' },
     take: 100,
     include: {
@@ -110,6 +114,12 @@ export async function POST(req: NextRequest) {
   ])
   if (!winner || !loser) {
     return NextResponse.json({ error: 'Игрок не найден' }, { status: 404 })
+  }
+  if (winner.role === 'ADMIN' || loser.role === 'ADMIN') {
+    return NextResponse.json(
+      { error: 'Аккаунты администраторов не участвуют в матчах игроков' },
+      { status: 400 },
+    )
   }
 
   const delta = eloDeltaForMatch(winner.elo, loser.elo)

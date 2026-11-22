@@ -22,7 +22,7 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1 rounded border border-[#C988F5]/40 bg-[#C988F5]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#C988F5]",
+          "role-badge-streamer inline-flex items-center gap-1 rounded border border-[#C988F5]/50 bg-[#C988F5]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#D8A7FF]",
           className
         )}
       >

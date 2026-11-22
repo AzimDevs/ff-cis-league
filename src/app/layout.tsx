@@ -3,6 +3,7 @@ import { Chakra_Petch, Inter, Tektur } from "next/font/google";
 import "./globals.css";
 import { BrandGlyphSprite } from "@/components/shared/BrandGlyph";
 import { Providers } from "@/components/providers";
+import { getSiteUrl } from "@/lib/site-url";
 
 // Body font (Cyrillic-capable neutral sans).
 const inter = Inter({
@@ -28,10 +29,21 @@ const tektur = Tektur({
   display: "swap",
 });
 
+const siteUrl = getSiteUrl();
+const siteTitle = "FF CIS LEAGUE — Киберспортивная платформа Free Fire";
+const siteDescription =
+  "FF CIS LEAGUE (FFCL) — платформа для игроков и стримеров Free Fire: ЭЛО-рейтинг, уровни 1-10, Топ-100, история заруб, гильдии и live-статусы стримеров с YouTube. Регистрируйся, играй, поднимайся в топе.";
+const metadataBase =
+  siteUrl ??
+  (process.env.VERCEL_URL
+    ? new URL(`https://${process.env.VERCEL_URL}`)
+    : new URL("http://localhost:3000"));
+
 export const metadata: Metadata = {
-  title: "FF CIS LEAGUE — Киберспортивная платформа Free Fire",
-  description:
-    "FF CIS LEAGUE (FFCL) — платформа для игроков и стримеров Free Fire: ЭЛО-рейтинг, уровни 1-10, Топ-100, история заруб, гильдии и live-статусы стримеров с YouTube. Регистрируйся, играй, поднимайся в топе.",
+  metadataBase,
+  title: siteTitle,
+  description: siteDescription,
+  alternates: siteUrl ? { canonical: siteUrl.toString() } : undefined,
   keywords: [
     "Free Fire",
     "FFCL",
@@ -44,6 +56,35 @@ export const metadata: Metadata = {
     "киберспорт",
   ],
   authors: [{ name: "FF CIS LEAGUE" }],
+  openGraph: {
+    type: "website",
+    locale: "ru_RU",
+    siteName: "FF CIS LEAGUE",
+    title: siteTitle,
+    description: siteDescription,
+    url: siteUrl?.toString(),
+    images: [new URL("/ffcl-logo.png", metadataBase).toString()],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteTitle,
+    description: siteDescription,
+    images: [new URL("/ffcl-logo.png", metadataBase).toString()],
+  },
+  robots:
+    process.env.VERCEL_ENV === "preview"
+      ? { index: false, follow: false }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+            "max-video-preview": -1,
+          },
+        },
 };
 
 export const viewport: Viewport = {

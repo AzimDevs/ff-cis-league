@@ -41,14 +41,22 @@ function withProvider(text, provider) {
   );
 }
 
+function withDirectUrl(text) {
+  if (/directUrl\s*=/.test(text)) return text;
+  return text.replace(
+    /(url\s*=\s*env\("DATABASE_URL"\))/,
+    '$1\n  directUrl = env("DIRECT_URL")'
+  );
+}
+
 if (mode === "save") {
   const current = readFileSync(active, "utf8");
   writeFileSync(sqliteVariant, withProvider(current, "sqlite"));
-  writeFileSync(pgVariant, withProvider(current, "postgresql"));
+  writeFileSync(pgVariant, withDirectUrl(withProvider(current, "postgresql")));
   console.log("Variants synced from prisma/schema.prisma (sqlite + postgresql).");
 } else if (mode === "pg") {
   writeFileSync(active, readFileSync(pgVariant, "utf8"));
-  console.log('Active schema: postgresql. Set DATABASE_URL and run `prisma db push`.');
+  console.log('Active schema: postgresql. Set DATABASE_URL and DIRECT_URL, then run `npm run db:migrate:deploy`.');
 } else {
   writeFileSync(active, readFileSync(sqliteVariant, "utf8"));
   console.log('Active schema: sqlite (local). Run `bun run db:push` if the file is missing.');

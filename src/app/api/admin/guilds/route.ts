@@ -64,6 +64,9 @@ export async function PATCH(req: NextRequest) {
   if (body.addUserId) {
     const user = await db.user.findUnique({ where: { id: body.addUserId } })
     if (!user) return NextResponse.json({ error: 'Пользователь не найден' }, { status: 400 })
+    if (user.role === 'ADMIN') {
+      return NextResponse.json({ error: 'Администраторов нельзя добавлять в гильдии игроков' }, { status: 400 })
+    }
     await db.user.update({ where: { id: user.id }, data: { guildId: guild.id } })
   }
   if (body.removeUserId) {

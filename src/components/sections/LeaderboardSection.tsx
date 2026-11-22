@@ -37,7 +37,6 @@ export function LeaderboardSection() {
       <SectionHeader
         title="Топ-100 игроков"
         badge="Рейтинг ЭЛО"
-        subtitle="Место в топе рассчитывается по ЭЛО: победы поднимают рейтинг, поражения снижают. Игроки вне топ-100 не отображаются — но всегда могут подняться."
       />
 
       <div className="relative max-w-md">
@@ -124,7 +123,7 @@ export function LeaderboardSection() {
                       </span>
                     )}
                     {p.role !== "PLAYER" && (
-                      <RoleBadge role={p.role} className="hidden shrink-0 md:inline-flex" />
+                      <RoleBadge role={p.role} className="shrink-0" />
                     )}
                   </span>
 

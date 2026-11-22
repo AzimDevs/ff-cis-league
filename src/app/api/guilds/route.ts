@@ -12,6 +12,7 @@ export async function GET() {
     db.guild.findMany({
       include: {
         members: {
+          where: { role: { not: 'ADMIN' } },
           orderBy: [{ elo: 'desc' }, { wins: 'desc' }],
         },
       },

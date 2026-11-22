@@ -17,7 +17,6 @@ model User {
   losses    Int       @default(0)
   elo       Int       @default(800)
   winStreak Int       @default(0)
-  // Суммарно хэдшотов за все комнаты заруб (для карточки игрока)
   headshots Int       @default(0)
   // Device platform the player competes from: "android" | "ios" | "emulator" | null
   platform  String?
@@ -25,16 +24,10 @@ model User {
   avatarUrl       String?
   hasAvatar       Boolean   @default(false)
   avatarUpdatedAt DateTime?
-  // Profile banner (data URL): the background of the player card everywhere.
-  // Uploading is available to STREAMER/ADMIN; admins can grant one to anyone.
   bannerUrl       String?
   bannerUpdatedAt DateTime?
-  // Stable OBS widget link token: set the widget once, it follows the user's
-  // current zaruba (or shows idle placeholders when no zaruba is running).
-  widgetToken String? @unique
-  // Per-user widget composition: accent/bg/scale/layout + idle names (JSON).
-  // Survives across zarubas so the streamer configures OBS a single time.
-  widgetCfg   String?
+  widgetToken     String?   @unique
+  widgetCfg       String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   guildId   String?
@@ -83,8 +76,10 @@ model Zaruba {
   scoreA       Int       @default(0)
   scoreB       Int       @default(0)
   guildAId     String
+  guildANameSnapshot String?
   guildA       Guild     @relation("ZarubaGuildA", fields: [guildAId], references: [id], onDelete: Cascade)
   guildBId     String
+  guildBNameSnapshot String?
   guildB       Guild     @relation("ZarubaGuildB", fields: [guildBId], references: [id], onDelete: Cascade)
   winnerGuildId String?
   // Открытая комната (сейчас играет)
@@ -93,7 +88,6 @@ model Zaruba {
   roomPlayerBId  String?
   roomScoreA     Int      @default(0)
   roomScoreB     Int      @default(0)
-  // Живые счётчики хэдшотов открытой комнаты (правило: из 4 побед минимум 2 в голову)
   roomHsA        Int      @default(0)
   roomHsB        Int      @default(0)
   roomOpenedAt   DateTime?
@@ -101,10 +95,7 @@ model Zaruba {
   widgetAccent   String   @default("#FFDD00")
   widgetBg       String   @default("#000000")
   widgetScale    Float    @default(1.25)
-  // Позиции/размер/видимость каждой карточки виджета: JSON {"keys":{"playerA":{"x":3,"y":15,"ws":1,"on":true}}}
-  // Хранится на сервере, чтобы OBS подхватывал раскладку, настроенную в предпросмотре.
   widgetLayout   String?
-  // Стрим зарубы: ссылку оставляет стример или админ, аккаунт привязывается сам
   streamUrl      String?
   streamerId     String?
   streamer       User?    @relation("ZarubaStreamer", fields: [streamerId], references: [id], onDelete: SetNull)
@@ -124,12 +115,13 @@ model ZarubaRoom {
   zaruba     Zaruba   @relation(fields: [zarubaId], references: [id], onDelete: Cascade)
   stage      Int      @default(1)
   playerAId  String
+  playerASnapshot String?
   playerA    User     @relation("ZarubaRoomA", fields: [playerAId], references: [id], onDelete: Cascade)
   playerBId  String
+  playerBSnapshot String?
   playerB    User     @relation("ZarubaRoomB", fields: [playerBId], references: [id], onDelete: Cascade)
   scoreA     Int      @default(0)
   scoreB     Int      @default(0)
-  // Сколько из побед раундов сделано хэдшотами (правило: из 4 минимум 2 в голову, иначе ТП)
   hsA        Int      @default(0)
   hsB        Int      @default(0)
   winnerSide String   // "A" | "B"
@@ -169,10 +161,11 @@ model Streamer {
   liveTitle       String?
   thumbnailUrl    String?
   liveVideoId     String?
+  latestStreamTitle    String?
+  latestStreamVideoId  String?
   // Viewer contact: "whatsapp" (phone digits) | "telegram" (username) | null
   contactType     String?
   contactValue    String?
-  // Card effect chosen by the streamer: "fire" | "gold" | "neon" | ... | null
   effect          String?
   lastCheckedAt   DateTime?
   createdAt       DateTime  @default(now())

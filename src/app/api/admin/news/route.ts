@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth'
-import type { AdminNewsRow, NewsTag } from '@/lib/types'
+import { NEWS_TAGS, type AdminNewsRow, type NewsTag } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
-
-const TAGS: NewsTag[] = ['NEWS', 'STREAK', 'UPSET', 'TOURNAMENT']
 
 function serialize(n: {
   id: string
@@ -16,7 +14,7 @@ function serialize(n: {
 }): AdminNewsRow {
   return {
     id: n.id,
-    tag: TAGS.includes(n.tag as NewsTag) ? (n.tag as NewsTag) : 'NEWS',
+    tag: NEWS_TAGS.includes(n.tag as NewsTag) ? (n.tag as NewsTag) : 'NEWS',
     title: n.title,
     body: n.body,
     createdAt: n.createdAt.toISOString(),
@@ -61,7 +59,7 @@ export async function POST(req: NextRequest) {
     )
   }
   const tag = body.tag ?? 'NEWS'
-  if (!TAGS.includes(tag as NewsTag)) {
+  if (!NEWS_TAGS.includes(tag as NewsTag)) {
     return NextResponse.json({ error: 'Некорректная категория' }, { status: 400 })
   }
 
@@ -109,7 +107,7 @@ export async function PATCH(req: NextRequest) {
     data.body = text
   }
   if (body.tag !== undefined) {
-    if (!TAGS.includes(body.tag as NewsTag)) {
+    if (!NEWS_TAGS.includes(body.tag as NewsTag)) {
       return NextResponse.json({ error: 'Некорректная категория' }, { status: 400 })
     }
     data.tag = body.tag

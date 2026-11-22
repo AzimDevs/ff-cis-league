@@ -36,6 +36,7 @@ const WIDGET_CSS = `
     font-size: calc(16px * var(--ws, 1));
     border: 1px solid var(--line);
     border-top: .15em solid var(--accent);
+    border-radius: var(--border-radius, 6px);
     background: var(--cardbg);
     box-shadow: 0 .55em 1.7em rgba(0,0,0,.55);
   }
@@ -44,10 +45,15 @@ const WIDGET_CSS = `
 
   /* per-widget animation config (classes set from the stored layout) */
   .wg.rebuilt .wg-in { animation: wgIn var(--anim-dur, 600ms) ease-out; }
-  .wg.rebuilt.anim-slide .wg-in { animation: wgIn var(--anim-dur, 600ms) ease-out; }
+  .wg.rebuilt.anim-slide .wg-in { animation: slideIn var(--anim-dur, 600ms) ease-out; }
   .wg.rebuilt.anim-pop .wg-in { animation: popIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25); }
   .wg.rebuilt.anim-fade .wg-in { animation: fadeIn var(--anim-dur, 600ms) ease-out; }
+  .wg.rebuilt.anim-bounce .wg-in { animation: bounceIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25); }
+  .wg.rebuilt.anim-zoom .wg-in { animation: zoomIn var(--anim-dur, 600ms) ease-out; }
+  .wg.rebuilt.anim-tilt .wg-in { animation: tiltIn var(--anim-dur, 600ms) ease-out; }
   .wg.rebuilt.anim-flash { animation: flashCard var(--anim-dur, 600ms) ease-out; }
+  .wg.anim-glow { animation: accentGlow var(--glow-speed, 2.8s) ease-in-out infinite; }
+  .wg.anim-rgb { animation: rgbGlow var(--rgb-speed, 7s) linear infinite; }
   .pcard.winflash { animation: flashCard var(--anim-dur, 600ms) ease-out; }
   .wg.anim-none, .wg.anim-none *, #wg-anim.anim-none, #wg-anim.anim-none *,
   body.no-anim, body.no-anim * { animation: none !important; }
@@ -58,6 +64,63 @@ const WIDGET_CSS = `
   @keyframes flashCard {
     0% { filter: brightness(2.1); }
     100% { filter: brightness(1); }
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-.8em); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes bounceIn {
+    0% { opacity: 0; transform: translateY(.6em) scale(.82); }
+    65% { opacity: 1; transform: translateY(-.08em) scale(1.03); }
+    100% { transform: none; }
+  }
+  @keyframes zoomIn {
+    from { opacity: 0; transform: scale(.78); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes tiltIn {
+    from { opacity: 0; transform: rotate(-3deg) translateY(.3em); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes accentGlow {
+    0%, 100% {
+      box-shadow: 0 .55em 1.7em rgba(0,0,0,.55), 0 0 var(--glow-soft, 4px) var(--accent-mid);
+      filter: drop-shadow(0 0 var(--glow-soft, 4px) var(--accent-mid));
+    }
+    50% {
+      box-shadow: 0 .55em 1.7em rgba(0,0,0,.55), 0 0 var(--glow-strong, 12px) var(--accent-mid);
+      filter: drop-shadow(0 0 var(--glow-strong, 12px) var(--accent-mid));
+    }
+  }
+  @keyframes rgbGlow {
+    0%, 100% {
+      border-color: #ff4868;
+      box-shadow: 0 .55em 1.7em rgba(0,0,0,.55), 0 0 var(--rgb-glow, 6px) rgba(255,72,104,.65);
+      filter: drop-shadow(0 0 var(--rgb-glow, 6px) rgba(255,72,104,.65));
+    }
+    25% {
+      border-color: #b64dff;
+      box-shadow: 0 .55em 1.7em rgba(0,0,0,.55), 0 0 var(--rgb-glow, 6px) rgba(182,77,255,.65);
+      filter: drop-shadow(0 0 var(--rgb-glow, 6px) rgba(182,77,255,.65));
+    }
+    50% {
+      border-color: #3d9bff;
+      box-shadow: 0 .55em 1.7em rgba(0,0,0,.55), 0 0 var(--rgb-glow, 6px) rgba(61,155,255,.65);
+      filter: drop-shadow(0 0 var(--rgb-glow, 6px) rgba(61,155,255,.65));
+    }
+    75% {
+      border-color: #35e58e;
+      box-shadow: 0 .55em 1.7em rgba(0,0,0,.55), 0 0 var(--rgb-glow, 6px) rgba(53,229,142,.65);
+      filter: drop-shadow(0 0 var(--rgb-glow, 6px) rgba(53,229,142,.65));
+    }
+  }
+  @keyframes textGlow {
+    0%, 100% { filter: drop-shadow(0 0 .3em var(--accent)); }
+    50% { filter: drop-shadow(0 0 .85em var(--accent)); }
+  }
+  @keyframes rgbText {
+    from { filter: hue-rotate(0deg) drop-shadow(0 0 .45em #ff4868); }
+    to { filter: hue-rotate(360deg) drop-shadow(0 0 .45em #ff4868); }
   }
 
   /* corner resize handle: exists only in the editor (?edit=1), never in OBS */
@@ -84,6 +147,10 @@ const WIDGET_CSS = `
   .pop { animation: popIn var(--pop-dur, 360ms) cubic-bezier(.2,.85,.3,1.25); }
   .pop-fade { animation: fadeIn var(--anim-dur, 600ms) ease-out; }
   .pop-flash { animation: flashTxt var(--anim-dur, 600ms) ease-out; }
+  .pop-slide { animation: slideIn var(--anim-dur, 600ms) ease-out; }
+  .pop-bounce { animation: bounceIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25); }
+  .pop-zoom { animation: zoomIn var(--anim-dur, 600ms) ease-out; }
+  .pop-tilt { animation: tiltIn var(--anim-dur, 600ms) ease-out; }
   @keyframes popIn {
     0% { transform: scale(1); }
     40% { transform: scale(1.28); }
@@ -187,27 +254,47 @@ const WIDGET_CSS = `
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .psub {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .3em;
     margin-top: .14em; font-size: .8em; color: var(--muted); letter-spacing: .05em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     min-height: 1em;
   }
-  .pgrid { display: flex; gap: .5em; margin-top: .5em; }
+  .rank-chip {
+    display: inline-flex; align-items: center; justify-content: center; gap: .22em;
+    height: 2.25em; min-width: 6.1em; padding: 0 .6em;
+    border: 1px solid rgba(0,0,0,.4); border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -2px 0 rgba(0,0,0,.28), 0 1px 3px rgba(0,0,0,.55);
+    font-weight: 700; font-size: 1.08em; line-height: 1; letter-spacing: 0;
+  }
+  .rank-chip img {
+    width: 1.8em; height: 1.8em; flex-shrink: 0;
+    object-fit: contain;
+  }
+  .rank-gold { background: #FFD400; color: #231A00; }
+  .rank-silver { background: #F4F6F9; color: #161A20; }
+  .rank-bronze { background: #FF8A1E; color: #2B1000; }
+  .rank-other { background: #FF2735; color: #2E0509; }
+  .level-badge { display: inline-flex; align-items: center; gap: .15em; height: 2.7em; }
+  .level-badge img { display: block; width: 2.8em; height: 2.8em; object-fit: contain; }
+  .level-badge span { font-size: .8em; font-weight: 700; color: var(--bright); }
+  .sub-separator { color: #6A7078; }
+  .pgrid { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .5em; }
   .pstat {
     min-width: 3.4em; padding: .24em .55em .32em; text-align: center;
     background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
   }
   .pstat .pv { display: block; font-size: 1.1em; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .pstat .pl { display: block; font-size: .62em; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-top: .12em; }
-  .pstat.hot { border-color: rgba(255,180,60,.55); background: rgba(255,160,40,.12); }
-  .pstat.hot .pv { color: #FFB24A; }
-  .pright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
+  .pstat.hot { border-color: rgba(255,72,104,.65); background: rgba(255,39,53,.12); }
+  .pstat.hot .pv { color: #FF5364; }
+  .pstat.streak { min-width: 4.1em; }
+  .pright { width: 5.4em; min-width: 5.4em; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
   .elo { text-align: center; padding: .32em .65em .38em; border: 1px solid var(--accent); background: var(--accent-soft); min-width: 4.4em; }
   .elo .ev {
     display: block; font-family: var(--font-display); font-size: 1.3em; font-weight: 400;
     line-height: 1.05; font-variant-numeric: tabular-nums;
   }
   .elo .el { display: block; font-size: .6em; letter-spacing: .22em; color: var(--accent); margin-top: .06em; }
-  .sparkwrap { width: 4.6em; height: 1.8em; opacity: .9; }
+  .sparkwrap { width: 5em; min-width: 5em; height: 2em; opacity: .9; }
   .sparkwrap svg { width: 100%; height: 100%; display: block; }
 
   /* room finished: winner card gold, loser card grayed out */
@@ -282,6 +369,45 @@ const WIDGET_CSS = `
     text-shadow: 0 0 2.5em rgba(255,190,0,.55), 0 0 5.6em rgba(255,70,0,.32);
     animation: domIn var(--anim-dur, 600ms) cubic-bezier(.17,.9,.28,1.04) both,
       domShake calc(var(--anim-dur, 600ms) * .75) .74s ease-out both;
+  }
+  #wg-anim.anim-slide .boo-text, #wg-anim.anim-slide .dom-text {
+    animation: slideIn var(--anim-dur, 600ms) ease-out both;
+  }
+  #wg-anim.anim-pop .boo-text, #wg-anim.anim-pop .dom-text {
+    animation: popIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25) both;
+  }
+  #wg-anim.anim-fade .boo-text, #wg-anim.anim-fade .dom-text {
+    animation: fadeIn var(--anim-dur, 600ms) ease-out both;
+  }
+  #wg-anim.anim-flash .boo-text, #wg-anim.anim-flash .dom-text {
+    animation: flashCard var(--anim-dur, 600ms) ease-out both;
+  }
+  #wg-anim.anim-bounce .boo-text, #wg-anim.anim-bounce .dom-text {
+    animation: bounceIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25) both;
+  }
+  #wg-anim.anim-zoom .boo-text, #wg-anim.anim-zoom .dom-text {
+    animation: zoomIn var(--anim-dur, 600ms) ease-out both;
+  }
+  #wg-anim.anim-tilt .boo-text, #wg-anim.anim-tilt .dom-text {
+    animation: tiltIn var(--anim-dur, 600ms) ease-out both;
+  }
+  #wg-anim.anim-glow .boo-text {
+    animation: booIn var(--anim-dur, 600ms) cubic-bezier(.16, 1.2, .3, 1) both,
+      textGlow 2.8s ease-in-out infinite;
+  }
+  #wg-anim.anim-glow .dom-text {
+    animation: domIn var(--anim-dur, 600ms) cubic-bezier(.17,.9,.28,1.04) both,
+      domShake calc(var(--anim-dur, 600ms) * .75) .74s ease-out both,
+      textGlow 2.8s ease-in-out infinite;
+  }
+  #wg-anim.anim-rgb .boo-text {
+    animation: booIn var(--anim-dur, 600ms) cubic-bezier(.16, 1.2, .3, 1) both,
+      rgbText 7s linear infinite;
+  }
+  #wg-anim.anim-rgb .dom-text {
+    animation: domIn var(--anim-dur, 600ms) cubic-bezier(.17,.9,.28,1.04) both,
+      domShake calc(var(--anim-dur, 600ms) * .75) .74s ease-out both,
+      rgbText 7s linear infinite;
   }
   .dom-guild {
     font-family: var(--font-display);
@@ -444,15 +570,15 @@ export function widgetHtml(bootJson: string): string {
      boxes (at zoom 1). The OBS source sized exactly WxH renders 1:1. */
   var DEF_BG = 0.94;
   var DEF = {
-    guildA:  { x: 2.5,  y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
-    guildB:  { x: 66.7, y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
-    score:   { x: 40.8, y: 4.6,  ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
-    playerA: { x: 2.5,  y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
-    playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
-    rounds:  { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
-    anim:    { x: 0,    y: 0,    ws: 1, on: true, w: 0,   h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 }
+    guildA:  { x: 2.5,  y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+    guildB:  { x: 66.7, y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+    score:   { x: 40.8, y: 4.6,  ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+    playerA: { x: 2.5,  y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+    playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+    rounds:  { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+    anim:    { x: 0,    y: 0,    ws: 1, on: true, w: 0,   h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 }
   };
-  var ANIM_TYPES = ["default", "none", "pop", "slide", "fade", "flash"];
+  var ANIM_TYPES = ["default", "none", "pop", "slide", "fade", "flash", "bounce", "zoom", "tilt", "glow", "rgb"];
 
   var srvCfg = null;      // { keys, animGlobal, animPopScore } from the server state
   var localEdits = {};    // editor changes (partial; edit mode keeps them over polls)
@@ -515,6 +641,14 @@ export function widgetHtml(bootJson: string): string {
         var op = typeof it.bgOpacity === "number" ? it.bgOpacity : DEF_BG;
         var alpha = transparent && Math.abs(op - DEF_BG) < 0.001 ? 0 : clamp(op, 0, 1);
         el.style.setProperty("--cardbg", hexA(transparent ? "#000000" : curBg, alpha));
+        el.style.borderWidth = clamp(it.borderWidth ?? 1, 0, 8) + "px";
+        el.style.borderRadius = clamp(it.borderRadius ?? 6, 0, 32) + "px";
+        var glow = clamp(it.glowIntensity ?? .6, 0, 2);
+        el.style.setProperty("--glow-soft", 10 * glow + "px");
+        el.style.setProperty("--glow-strong", 28 * glow + "px");
+        el.style.setProperty("--rgb-glow", 14 * glow + "px");
+        el.style.setProperty("--glow-speed", clamp(it.glowSpeed ?? 2.8, .5, 12) + "s");
+        el.style.setProperty("--rgb-speed", clamp(it.rgbSpeed ?? 7, 1, 20) + "s");
         /* per-card accent override ('' = inherit the global accent) */
         var acc = it.accent && /^#[0-9A-Fa-f]{6}$/i.test(it.accent) ? it.accent : "";
         if (acc) {
@@ -650,8 +784,16 @@ export function widgetHtml(bootJson: string): string {
       if (!animEnabled(k)) return;
       if ((k === "score" || k === "rounds") && !POP_SCORE) return;
       var t = animType(k);
-      var cls = t === "fade" ? "pop-fade" : t === "flash" ? "pop-flash" : "pop";
-      el.classList.remove("pop", "pop-fade", "pop-flash");
+      var numberAnimations = {
+        fade: "pop-fade",
+        flash: "pop-flash",
+        slide: "pop-slide",
+        bounce: "pop-bounce",
+        zoom: "pop-zoom",
+        tilt: "pop-tilt"
+      };
+      var cls = numberAnimations[t] || "pop";
+      el.classList.remove("pop", "pop-fade", "pop-flash", "pop-slide", "pop-bounce", "pop-zoom", "pop-tilt");
       void el.offsetWidth;
       el.classList.add(cls);
     }
@@ -877,9 +1019,7 @@ export function widgetHtml(bootJson: string): string {
     if (fieldOn(key, "losses")) {
       grid += '<div class="pstat"><span class="pv" id="' + key + '-losses">—</span><span class="pl">ПОРАЖ</span></div>';
     }
-    if (fieldOn(key, "streak")) {
-      grid += '<div class="pstat" id="' + key + '-stbox"><span class="pv" id="' + key + '-st">—</span><span class="pl">СЕРИЯ</span></div>';
-    }
+    grid += '<div class="pstat streak" id="' + key + '-stbox"><span class="pv" id="' + key + '-st">—</span><span class="pl">СТРИК</span></div>';
     var right = "";
     if (fieldOn(key, "elo")) {
       right += '<div class="elo"><span class="ev" id="' + key + '-elo">—</span><span class="el">ЭЛО</span></div>';
@@ -924,21 +1064,32 @@ export function widgetHtml(bootJson: string): string {
     }
     if (fieldOn(key, "wins")) setNum(byId(key + "-wins"), fmt(p.wins), key);
     if (fieldOn(key, "losses")) setNum(byId(key + "-losses"), fmt(p.losses), key);
-    if (fieldOn(key, "streak")) {
-      setNum(byId(key + "-st"), String(p.winStreak || 0), key);
-      var stBox = byId(key + "-stbox");
-      if (stBox) stBox.classList.toggle("hot", (p.winStreak || 0) >= 2);
-    }
+    var streak = Number.isFinite(p.winStreak) ? Math.max(0, p.winStreak) : 0;
+    setNum(byId(key + "-st"), String(streak), key);
+    var stBox = byId(key + "-stbox");
+    if (stBox) stBox.classList.toggle("hot", streak >= 2);
     var sub = byId(key + "-sub");
     if (sub) {
       var parts = [];
-      if (fieldOn(key, "rank")) {
-        var rankCol = p.rank === 1 ? "#FFD400" : p.rank === 2 ? "#F4F6F9" : p.rank === 3 ? "#FF8A1E" : "#FF2735";
-        parts.push('<span style="color:' + rankCol + '">ТОП #' + (p.rank || "—") + "</span>");
+      if (fieldOn(key, "rank") && Number.isInteger(p.rank) && p.rank > 0) {
+        var rankClass = p.rank === 1 ? "rank-gold" : p.rank === 2 ? "rank-silver" : p.rank === 3 ? "rank-bronze" : "rank-other";
+        parts.push(
+          '<span class="rank-chip ' + rankClass + '" aria-label="Место в топе ' + p.rank + '">' +
+            '<span>#' + p.rank + '</span>' +
+            '<img src="/ffcl-mark.svg" alt="" aria-hidden="true">' +
+          '</span>',
+        );
       }
-      if (fieldOn(key, "level")) parts.push("УР. " + (p.level || 1));
-      if (fieldOn(key, "hs")) parts.push("HS " + fmt(p.headshots || 0));
-      setHtml(sub, parts.join(" · "));
+      if (fieldOn(key, "level")) {
+        var level = Number.isInteger(p.level) ? clamp(p.level, 1, 10) : 1;
+        parts.push(
+          '<span class="level-badge" aria-label="Уровень ' + level + '" title="Уровень ' + level + '">' +
+            '<img src="/levels/level-' + level + '.png" alt="Уровень ' + level + '">' +
+          '</span>',
+        );
+      }
+      if (fieldOn(key, "hs")) parts.push('<span>HS ' + fmt(p.headshots || 0) + "</span>");
+      setHtml(sub, parts.join('<span class="sub-separator">·</span>'));
     }
     if (fieldOn(key, "spark")) setHtml(byId(key + "-spark"), sparkline(p.eloHistory, widgetAccent(key)));
     setHtml(byId(key + "-ava"), p.hasAvatar

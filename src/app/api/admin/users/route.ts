@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { hashPassword, requireAdmin } from '@/lib/auth'
 import { getTopRankMap, toPublicUser } from '@/lib/serialize'
+import { isPlayerPlatform } from '@/lib/platform'
 import { validateNickname, validatePassword } from '@/lib/validation'
 import type { AdminUserRow } from '@/lib/types'
 
@@ -23,7 +24,7 @@ export async function GET() {
   const rows: AdminUserRow[] = users.map((u) => ({
     ...toPublicUser(u, rankMap),
     createdAt: u.createdAt.toISOString(),
-    guildId: u.guildId,
+    guildId: u.role === 'ADMIN' ? null : u.guildId,
   }))
   return NextResponse.json({ users: rows })
 }
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
     losses?: number
     elo?: number
     winStreak?: number
+    platform?: string | null
     guildId?: string | null
   }
   try {
@@ -64,31 +66,37 @@ export async function POST(req: NextRequest) {
   }
 
   const stats: Record<string, unknown> = {}
-  if (body.wins !== undefined) {
+  if (role !== 'ADMIN' && body.wins !== undefined) {
     if (!Number.isInteger(body.wins) || body.wins < 0 || body.wins > 1_000_000) {
       return NextResponse.json({ error: 'Некорректное число побед' }, { status: 400 })
     }
     stats.wins = body.wins
   }
-  if (body.losses !== undefined) {
+  if (role !== 'ADMIN' && body.losses !== undefined) {
     if (!Number.isInteger(body.losses) || body.losses < 0 || body.losses > 1_000_000) {
       return NextResponse.json({ error: 'Некорректное число поражений' }, { status: 400 })
     }
     stats.losses = body.losses
   }
-  if (body.elo !== undefined) {
+  if (role !== 'ADMIN' && body.elo !== undefined) {
     if (!Number.isInteger(body.elo) || body.elo < 0 || body.elo > 10_000) {
       return NextResponse.json({ error: 'ЭЛО должно быть целым числом 0-10000' }, { status: 400 })
     }
     stats.elo = body.elo
   }
-  if (body.winStreak !== undefined) {
+  if (role !== 'ADMIN' && body.winStreak !== undefined) {
     if (!Number.isInteger(body.winStreak) || body.winStreak < 0 || body.winStreak > 10_000) {
       return NextResponse.json({ error: 'Некорректный винстрик' }, { status: 400 })
     }
     stats.winStreak = body.winStreak
   }
-  if (body.guildId) {
+  if (role !== 'ADMIN' && body.platform !== undefined) {
+    if (body.platform !== null && !isPlayerPlatform(body.platform)) {
+      return NextResponse.json({ error: 'Некорректная платформа' }, { status: 400 })
+    }
+    stats.platform = body.platform
+  }
+  if (role !== 'ADMIN' && body.guildId) {
     const guild = await db.guild.findUnique({ where: { id: body.guildId } })
     if (!guild) return NextResponse.json({ error: 'Гильдия не найдена' }, { status: 400 })
     stats.guildId = body.guildId
@@ -113,7 +121,7 @@ export async function POST(req: NextRequest) {
   const rows: AdminUserRow[] = users.map((u) => ({
     ...toPublicUser(u, rankMap),
     createdAt: u.createdAt.toISOString(),
-    guildId: u.guildId,
+    guildId: u.role === 'ADMIN' ? null : u.guildId,
   }))
   return NextResponse.json({ users: rows })
 }
@@ -131,6 +139,7 @@ export async function PATCH(req: NextRequest) {
     losses?: number
     elo?: number
     winStreak?: number
+    platform?: string | null
     guildId?: string | null
   }
   try {
@@ -170,31 +179,42 @@ export async function PATCH(req: NextRequest) {
     }
     data.role = body.role
   }
-  if (body.wins !== undefined) {
+  const nextRole = body.role ?? target.role
+  if (nextRole === 'ADMIN') {
+    data.platform = null
+    data.guildId = null
+  }
+  if (nextRole !== 'ADMIN' && body.wins !== undefined) {
     if (!Number.isInteger(body.wins) || body.wins < 0 || body.wins > 1_000_000) {
       return NextResponse.json({ error: 'Некорректное число побед' }, { status: 400 })
     }
     data.wins = body.wins
   }
-  if (body.losses !== undefined) {
+  if (nextRole !== 'ADMIN' && body.losses !== undefined) {
     if (!Number.isInteger(body.losses) || body.losses < 0 || body.losses > 1_000_000) {
       return NextResponse.json({ error: 'Некорректное число поражений' }, { status: 400 })
     }
     data.losses = body.losses
   }
-  if (body.elo !== undefined) {
+  if (nextRole !== 'ADMIN' && body.elo !== undefined) {
     if (!Number.isInteger(body.elo) || body.elo < 0 || body.elo > 10_000) {
       return NextResponse.json({ error: 'ЭЛО должно быть целым числом 0-10000' }, { status: 400 })
     }
     data.elo = body.elo
   }
-  if (body.winStreak !== undefined) {
+  if (nextRole !== 'ADMIN' && body.winStreak !== undefined) {
     if (!Number.isInteger(body.winStreak) || body.winStreak < 0 || body.winStreak > 10_000) {
       return NextResponse.json({ error: 'Некорректный винстрик' }, { status: 400 })
     }
     data.winStreak = body.winStreak
   }
-  if (body.guildId !== undefined) {
+  if (nextRole !== 'ADMIN' && body.platform !== undefined) {
+    if (body.platform !== null && !isPlayerPlatform(body.platform)) {
+      return NextResponse.json({ error: 'Некорректная платформа' }, { status: 400 })
+    }
+    data.platform = body.platform
+  }
+  if (nextRole !== 'ADMIN' && body.guildId !== undefined) {
     if (body.guildId === null) {
       data.guildId = null
     } else {

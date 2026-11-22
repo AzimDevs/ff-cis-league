@@ -12,6 +12,7 @@ import type {
   LeaderboardPlayer,
   MatchCard,
   NewsCard,
+  NewsTag,
   PlatformStats,
   PlayerProfile,
   PublicUser,
@@ -107,10 +108,11 @@ export function useGuilds() {
   });
 }
 
-export function useStreamers() {
+export function useStreamers(enabled = true) {
   return useQuery({
     queryKey: ["streamers"],
     queryFn: () => fetchJson<{ streamers: StreamerCard[] }>("/api/streamers"),
+    enabled,
     refetchInterval: 15_000,
     // Keep polling even when the tab is hidden, so LIVE flips on its own
     // (streamers watch the platform while streaming in another window).
@@ -125,11 +127,26 @@ export function useContacts() {
   });
 }
 
-export function useNews() {
+export function useNews(limit = 12) {
   return useQuery({
-    queryKey: ["news"],
-    queryFn: () => fetchJson<{ news: NewsCard[] }>("/api/news"),
+    queryKey: ["news", limit],
+    queryFn: () => fetchJson<{ news: NewsCard[] }>(`/api/news?limit=${limit}`),
     refetchInterval: 60_000,
+  });
+}
+
+export function useCreateNews() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { tag: NewsTag; title: string; body: string }) =>
+      fetchJson<{ news: NewsCard[] }>("/api/news", {
+        method: "POST",
+        body: JSON.stringify(vars),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["news"] });
+      qc.invalidateQueries({ queryKey: ["admin", "news"] });
+    },
   });
 }
 
@@ -172,6 +189,15 @@ export function useZarubaHistory() {
       ),
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
+  });
+}
+
+export function useAdminZarubaHistory(enabled = true) {
+  return useQuery({
+    queryKey: ["admin", "zarubas"],
+    queryFn: () =>
+      fetchJson<{ zarubas: ZarubaHistoryEntry[] }>("/api/admin/zarubas"),
+    enabled,
   });
 }
 
@@ -357,7 +383,12 @@ export function useSetStreamerEffect() {
         method: "PATCH",
         body: JSON.stringify({ effect: vars.effect }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["streamers"] }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["streamers"] }),
+        qc.invalidateQueries({ queryKey: ["streamers", "effect"] }),
+      ]);
+    },
   });
 }
 
@@ -365,7 +396,8 @@ export function useSetStreamerEffect() {
 export function useStreamerEffect(enabled: boolean) {
   return useQuery({
     queryKey: ["streamers", "effect"],
-    queryFn: () => fetchJson<{ effect: string | null }>("/api/streamers/effect"),
+    queryFn: () =>
+      fetchJson<{ effect: string | null; linked: boolean }>("/api/streamers/effect"),
     enabled,
   });
 }

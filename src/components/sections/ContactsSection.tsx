@@ -74,7 +74,6 @@ export function ContactsSection() {
       <SectionHeader
         title="Контакты"
         badge="Поддержка"
-        subtitle="Контакт разработчика платформы. По вопросам сотрудничества, назначения стримеров и добавления гильдий — пиши напрямую."
       />
 
       {query.isError ? (

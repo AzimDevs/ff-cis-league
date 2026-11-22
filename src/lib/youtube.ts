@@ -18,6 +18,8 @@ export interface YtChannelInfo {
   liveTitle: string | null
   thumbnailUrl: string | null
   liveVideoId: string | null
+  latestStreamTitle: string | null
+  latestStreamVideoId: string | null
 }
 
 export function extractChannelId(input: string): string | null {
@@ -227,9 +229,11 @@ function extractFromHtml(html: string, handleHint: string | null): HtmlExtract {
   // needed). The exact stream title lives far away in the JSON payload, so it is
   // resolved separately via oEmbed in fetchChannelInfo.
   if (liveLockupIdx >= 0) {
-    const chunk = html.slice(Math.max(0, liveLockupIdx - 2500), liveLockupIdx + 4500)
-    const vid = chunk.match(/"videoId":"([A-Za-z0-9_-]{11})"/)
-    if (vid) out.liveVideoId = vid[1]
+    const chunk = html.slice(liveLockupIdx, liveLockupIdx + 8000)
+    const videoId =
+      chunk.match(/"url":"\/watch\?v=([A-Za-z0-9_-]{11})/)?.[1] ??
+      chunk.match(/"watchEndpoint":\{"videoId":"([A-Za-z0-9_-]{11})"/)?.[1]
+    if (videoId) out.liveVideoId = videoId
   }
 
   return out
@@ -248,6 +252,88 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+}
+
+function findJsonObjectEnd(input: string, start: number): number | null {
+  if (input[start] !== '{') return null
+  let depth = 0
+  let inString = false
+  let escaped = false
+
+  for (let i = start; i < input.length; i++) {
+    const char = input[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') inString = false
+      continue
+    }
+
+    if (char === '"') inString = true
+    else if (char === '{') depth++
+    else if (char === '}' && --depth === 0) return i
+  }
+  return null
+}
+
+function decodeJsonString(value: string): string {
+  try {
+    return JSON.parse(`"${value}"`) as string
+  } catch {
+    return decodeHtmlEntities(value)
+  }
+}
+
+/** Extract the newest entry from YouTube's public channel /streams page. */
+export function extractLatestStreamFromHtml(
+  html: string,
+): { title: string | null; videoId: string } | null {
+  const markers = ['"lockupViewModel":{', '"videoRenderer":{']
+  let cursor = 0
+
+  while (cursor < html.length) {
+    let markerIndex = -1
+    let marker = ""
+    for (const candidate of markers) {
+      const index = html.indexOf(candidate, cursor)
+      if (index >= 0 && (markerIndex < 0 || index < markerIndex)) {
+        markerIndex = index
+        marker = candidate
+      }
+    }
+    if (markerIndex < 0) return null
+
+    const objectStart = markerIndex + marker.length - 1
+    const objectEnd = findJsonObjectEnd(html, objectStart)
+    if (objectEnd === null || objectEnd - objectStart > 100_000) {
+      cursor = objectStart + 1
+      continue
+    }
+
+    const renderer = html.slice(objectStart, objectEnd + 1)
+    const videoId =
+      renderer.match(/\/vi\/([A-Za-z0-9_-]{11})\//)?.[1] ??
+      renderer.match(/"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/)?.[1]
+    const titleMatch =
+      renderer.match(
+        /"lockupMetadataViewModel"\s*:\s*\{\s*"title"\s*:\s*\{\s*"content"\s*:\s*"((?:\\.|[^"\\])*)"/,
+      ) ??
+      renderer.match(
+        /"title"\s*:\s*\{\s*"runs"\s*:\s*\[\s*\{\s*"text"\s*:\s*"((?:\\.|[^"\\])*)"/,
+      ) ??
+      renderer.match(
+        /"title"\s*:\s*\{\s*"simpleText"\s*:\s*"((?:\\.|[^"\\])*)"/,
+      )
+
+    if (videoId) {
+      return {
+        videoId,
+        title: titleMatch ? decodeJsonString(titleMatch[1]) : null,
+      }
+    }
+    cursor = objectEnd + 1
+  }
+  return null
 }
 
 async function fetchViaApi(
@@ -334,6 +420,8 @@ export async function fetchChannelInfo(
     liveTitle: null,
     thumbnailUrl: null,
     liveVideoId: null,
+    latestStreamTitle: null,
+    latestStreamVideoId: null,
   }
 
   if (apiKey) {
@@ -354,12 +442,12 @@ export async function fetchChannelInfo(
         result.liveKnown = true
       }
     }
-    if (api && result.liveKnown) return result
   }
 
-  // Open-data fallback: parse the public channel page.
-  const pageUrl = channelId
-    ? `https://www.youtube.com/channel/${channelId}`
+  // The channel page identifies the featured live item more reliably than
+  // search.list, which can return a different still-live broadcast.
+  const pageUrl = result.channelId
+    ? `https://www.youtube.com/channel/${result.channelId}`
     : handle
       ? `https://www.youtube.com/@${handle}`
       : rawInput.startsWith('http')
@@ -376,15 +464,33 @@ export async function fetchChannelInfo(
       if (result.subscriberCount === null && parsed.subscriberCount !== null) {
         result.subscriberCount = parsed.subscriberCount
       }
-      if (!result.liveKnown) {
-        result.isLive = parsed.isLive
-        result.liveVideoId = parsed.liveVideoId
-        if (parsed.isLive && parsed.liveVideoId) {
-          // Authoritative stream title via oEmbed (only fetched while live).
-          result.liveTitle = await fetchVideoTitle(parsed.liveVideoId)
+
+      result.isLive = parsed.isLive
+      result.liveKnown = true
+      if (parsed.isLive) {
+        if (parsed.liveVideoId) {
+          const apiTitle = result.liveVideoId === parsed.liveVideoId ? result.liveTitle : null
+          result.liveVideoId = parsed.liveVideoId
+          result.liveTitle = (await fetchVideoTitle(parsed.liveVideoId)) ?? apiTitle
         }
-        result.liveKnown = true
+      } else {
+        result.liveVideoId = null
+        result.liveTitle = null
       }
+    }
+  }
+
+  const streamsPageUrl = result.channelId
+    ? `https://www.youtube.com/channel/${result.channelId}/streams`
+    : handle
+      ? `https://www.youtube.com/@${handle}/streams`
+      : null
+  if (streamsPageUrl) {
+    const html = await fetchPage(streamsPageUrl)
+    const latest = html ? extractLatestStreamFromHtml(html) : null
+    if (latest) {
+      result.latestStreamTitle = latest.title
+      result.latestStreamVideoId = latest.videoId
     }
   }
 

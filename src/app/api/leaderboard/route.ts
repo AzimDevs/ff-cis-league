@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const top = await db.user.findMany({
+    where: { role: { not: 'ADMIN' } },
     orderBy: [{ elo: 'desc' }, { wins: 'desc' }, { winStreak: 'desc' }, { nickname: 'asc' }],
     take: 100,
     include: { guild: { select: { id: true, name: true } } },

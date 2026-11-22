@@ -19,7 +19,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LogOut, Menu, ShieldCheck, User, X } from "lucide-react";
-import { APP_VERSION } from "@/lib/version";
 
 const NAV_ITEMS: SectionId[] = ["home", "leaderboard", "guilds", "streamers", "contacts"];
 
@@ -53,12 +52,6 @@ export function Navbar() {
         >
           <span className="flex items-center gap-2">
             <Logo />
-            <span
-              className="rounded border border-faceit/40 bg-faceit/10 px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-widest text-faceit"
-              title="Версия платформы"
-            >
-              {APP_VERSION}
-            </span>
           </span>
         </button>
 
@@ -110,7 +103,7 @@ export function Navbar() {
                 <span className="max-w-[120px] truncate font-display text-sm font-semibold uppercase tracking-wide">
                   {user.nickname}
                 </span>
-                <LevelBadge level={user.level} size="sm" />
+                {user.role !== "ADMIN" && <LevelBadge level={user.level} size="sm" />}
               </button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
