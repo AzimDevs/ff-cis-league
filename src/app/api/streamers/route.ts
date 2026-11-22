@@ -6,7 +6,7 @@ import type { StreamerCard, StreamerStatus } from '@/lib/types'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  // Fire refresh for fresh data (awaited for never-checked rows, background for stale ones)
+  // Schedule YouTube refreshes without delaying the public list response.
   await ensureStreamersFresh()
 
   const rows = await db.streamer.findMany({

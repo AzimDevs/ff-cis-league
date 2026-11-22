@@ -41,6 +41,8 @@ model User {
   zarubaRoomsA  ZarubaRoom[]   @relation("ZarubaRoomA")
   zarubaRoomsB  ZarubaRoom[]   @relation("ZarubaRoomB")
   zarubaStreams Zaruba[]       @relation("ZarubaStreamer")
+
+  @@index([elo(sort: Desc), wins(sort: Desc), winStreak(sort: Desc), nickname(sort: Asc)])
 }
 
 model Session {

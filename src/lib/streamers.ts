@@ -2,7 +2,7 @@
 import { db } from '@/lib/db'
 import { fetchChannelInfo } from '@/lib/youtube'
 
-export const STALE_MS = 15_000
+export const STALE_MS = 60_000
 
 export async function getSetting(key: string): Promise<string | null> {
   const row = await db.setting.findUnique({ where: { key } })
@@ -52,29 +52,35 @@ async function refreshOne(streamerId: string, apiKey: string | null): Promise<vo
 
 /**
  * Make sure streamer rows are fresh.
- *  - never-checked rows are awaited (so a newly added streamer shows data right away)
- *  - stale rows are refreshed in the background (the client polls and picks results up)
+ *  - unchecked and stale rows are refreshed in the background for public requests
  *  - force=true awaits everything (used by admin refresh)
  */
 export async function ensureStreamersFresh(
   opts: { forceAll?: boolean; streamerId?: string } = {},
 ): Promise<void> {
-  const apiKey = await getApiKey()
   const rows = await db.streamer.findMany({
     where: opts.streamerId ? { id: opts.streamerId } : undefined,
     select: { id: true, lastCheckedAt: true },
   })
+  if (rows.length === 0) return
+
   const now = Date.now()
-  const mustAwait = opts.forceAll
+  const toRefresh = opts.forceAll
     ? rows
-    : rows.filter((r) => !r.lastCheckedAt)
-  const background = opts.forceAll
-    ? []
     : rows.filter(
-        (r) => r.lastCheckedAt && now - r.lastCheckedAt.getTime() > STALE_MS,
+        (r) => !r.lastCheckedAt || now - r.lastCheckedAt.getTime() > STALE_MS,
       )
-  await Promise.allSettled(mustAwait.map((r) => refreshOne(r.id, apiKey)))
-  background.forEach((r) => {
-    void refreshOne(r.id, apiKey)
-  })
+  if (toRefresh.length === 0) return
+
+  if (opts.forceAll) {
+    const apiKey = await getApiKey()
+    await Promise.allSettled(toRefresh.map((r) => refreshOne(r.id, apiKey)))
+    return
+  }
+
+  void getApiKey()
+    .then((apiKey) => Promise.allSettled(toRefresh.map((r) => refreshOne(r.id, apiKey))))
+    .catch((error: unknown) => {
+      console.error('[streamers] refresh scheduling failed', error)
+    })
 }

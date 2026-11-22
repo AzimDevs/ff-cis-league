@@ -113,7 +113,7 @@ export function useStreamers(enabled = true) {
     queryKey: ["streamers"],
     queryFn: () => fetchJson<{ streamers: StreamerCard[] }>("/api/streamers"),
     enabled,
-    refetchInterval: 15_000,
+    refetchInterval: 30_000,
     // Keep polling even when the tab is hidden, so LIVE flips on its own
     // (streamers watch the platform while streaming in another window).
     refetchIntervalInBackground: true,

@@ -10,7 +10,16 @@ export async function GET() {
     where: { role: { not: 'ADMIN' } },
     orderBy: [{ elo: 'desc' }, { wins: 'desc' }, { winStreak: 'desc' }, { nickname: 'asc' }],
     take: 100,
-    include: { guild: { select: { id: true, name: true } } },
+    select: {
+      id: true,
+      nickname: true,
+      role: true,
+      elo: true,
+      wins: true,
+      losses: true,
+      winStreak: true,
+      hasAvatar: true,
+    },
   })
   const players: LeaderboardPlayer[] = top.map((u, i) => ({
     id: u.id,
