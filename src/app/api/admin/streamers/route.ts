@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth'
 import { ensureStreamersFresh } from '@/lib/streamers'
@@ -6,6 +6,7 @@ import { serializeAllRef as serializeAll } from '@/lib/admin-streamers'
 import { validateYoutubeUrl } from '@/lib/validation'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 const CONTACT_TYPES = ['whatsapp', 'telegram'] as const
 
@@ -51,7 +52,7 @@ export async function GET() {
   if (!(await requireAdmin())) {
     return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
   }
-  await ensureStreamersFresh()
+  after(() => ensureStreamersFresh())
   return NextResponse.json({ streamers: await serializeAll() })
 }
 
@@ -153,6 +154,8 @@ export async function PATCH(req: NextRequest) {
     data.subscriberCount = null
     data.isLive = false
     data.liveTitle = null
+    data.liveVideoId = null
+    data.thumbnailUrl = null
     data.latestStreamTitle = null
     data.latestStreamVideoId = null
     data.lastCheckedAt = null

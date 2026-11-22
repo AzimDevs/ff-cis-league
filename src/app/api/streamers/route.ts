@@ -1,13 +1,13 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { ensureStreamersFresh } from '@/lib/streamers'
 import type { StreamerCard, StreamerStatus } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 export async function GET() {
-  // Schedule YouTube refreshes without delaying the public list response.
-  await ensureStreamersFresh()
+  after(() => ensureStreamersFresh())
 
   const rows = await db.streamer.findMany({
     include: { user: { select: { nickname: true } } },

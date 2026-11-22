@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { fetchChannelInfo } from '@/lib/youtube'
 
 export const STALE_MS = 60_000
+const MAX_PARALLEL_REFRESHES = 4
 
 export async function getSetting(key: string): Promise<string | null> {
   const row = await db.setting.findUnique({ where: { key } })
@@ -25,19 +26,20 @@ async function refreshOne(streamerId: string, apiKey: string | null): Promise<vo
       const row = await db.streamer.findUnique({ where: { id: streamerId } })
       if (!row) return
       const info = await fetchChannelInfo(row.youtubeUrl, apiKey)
-      const metadataAvailable = Boolean(
-        info.channelTitle || info.thumbnailUrl || info.subscriberCount !== null,
-      )
       await db.streamer.update({
         where: { id: row.id },
         data: {
           channelId: info.channelId ?? row.channelId,
           channelTitle: info.channelTitle ?? row.channelTitle,
-          subscriberCount: metadataAvailable ? info.subscriberCount : row.subscriberCount,
+          subscriberCount: info.subscriberCount ?? row.subscriberCount,
           isLive: info.liveKnown ? info.isLive : row.isLive,
-          liveTitle: info.liveKnown ? info.liveTitle : row.liveTitle,
+          liveTitle: info.liveKnown
+            ? info.liveTitle ?? (info.isLive ? row.liveTitle : null)
+            : row.liveTitle,
           thumbnailUrl: info.thumbnailUrl ?? row.thumbnailUrl,
-          liveVideoId: info.liveKnown ? info.liveVideoId : row.liveVideoId,
+          liveVideoId: info.liveKnown
+            ? info.liveVideoId ?? (info.isLive ? row.liveVideoId : null)
+            : row.liveVideoId,
           latestStreamTitle: info.latestStreamTitle ?? row.latestStreamTitle,
           latestStreamVideoId: info.latestStreamVideoId ?? row.latestStreamVideoId,
           lastCheckedAt: new Date(),
@@ -53,10 +55,26 @@ async function refreshOne(streamerId: string, apiKey: string | null): Promise<vo
   return task
 }
 
+async function refreshMany(
+  streamerIds: string[],
+  apiKey: string | null,
+): Promise<void> {
+  let nextIndex = 0
+  const workerCount = Math.min(MAX_PARALLEL_REFRESHES, streamerIds.length)
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < streamerIds.length) {
+        const streamerId = streamerIds[nextIndex++]
+        await refreshOne(streamerId, apiKey)
+      }
+    }),
+  )
+}
+
 /**
  * Make sure streamer rows are fresh.
- *  - unchecked and stale rows are refreshed in the background for public requests
- *  - force=true awaits everything (used by admin refresh)
+ * Unchecked and stale rows are refreshed; callers can use Next's `after`
+ * to keep this work out of the response's critical path.
  */
 export async function ensureStreamersFresh(
   opts: { forceAll?: boolean; streamerId?: string } = {},
@@ -75,15 +93,6 @@ export async function ensureStreamersFresh(
       )
   if (toRefresh.length === 0) return
 
-  if (opts.forceAll) {
-    const apiKey = await getApiKey()
-    await Promise.allSettled(toRefresh.map((r) => refreshOne(r.id, apiKey)))
-    return
-  }
-
-  void getApiKey()
-    .then((apiKey) => Promise.allSettled(toRefresh.map((r) => refreshOne(r.id, apiKey))))
-    .catch((error: unknown) => {
-      console.error('[streamers] refresh scheduling failed', error)
-    })
+  const apiKey = await getApiKey()
+  await refreshMany(toRefresh.map((r) => r.id), apiKey)
 }

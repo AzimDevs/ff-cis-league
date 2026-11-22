@@ -424,28 +424,6 @@ export async function fetchChannelInfo(
     latestStreamVideoId: null,
   }
 
-  if (apiKey) {
-    const api = await fetchViaApi({ channelId, handle }, apiKey)
-    if (api) {
-      result.channelId = api.channelId ?? result.channelId
-      result.channelTitle = api.channelTitle
-      result.subscriberCount = api.subscriberCount
-      result.thumbnailUrl = api.thumbnailUrl
-    }
-    const effectiveId = result.channelId
-    if (effectiveId) {
-      const live = await fetchLiveViaApi(effectiveId, apiKey)
-      if (live) {
-        result.isLive = live.isLive
-        result.liveTitle = live.liveTitle
-        result.liveVideoId = live.liveVideoId
-        result.liveKnown = true
-      }
-    }
-  }
-
-  // The channel page identifies the featured live item more reliably than
-  // search.list, which can return a different still-live broadcast.
   const pageUrl = result.channelId
     ? `https://www.youtube.com/channel/${result.channelId}`
     : handle
@@ -453,25 +431,50 @@ export async function fetchChannelInfo(
       : rawInput.startsWith('http')
         ? rawInput
         : null
+  const streamsPageUrl = result.channelId
+    ? `https://www.youtube.com/channel/${result.channelId}/streams`
+    : handle
+      ? `https://www.youtube.com/@${handle}/streams`
+      : null
 
-  if (pageUrl) {
-    const html = await fetchPage(pageUrl)
-    if (html) {
-      const parsed = extractFromHtml(html, handle)
-      if (parsed.channelId) result.channelId = parsed.channelId
-      if (!result.channelTitle) result.channelTitle = parsed.channelTitle
-      if (!result.thumbnailUrl) result.thumbnailUrl = parsed.thumbnailUrl
-      if (result.subscriberCount === null && parsed.subscriberCount !== null) {
-        result.subscriberCount = parsed.subscriberCount
-      }
+  const [api, channelHtml, streamsHtml] = await Promise.all([
+    apiKey ? fetchViaApi({ channelId, handle }, apiKey) : Promise.resolve(null),
+    pageUrl ? fetchPage(pageUrl) : Promise.resolve(null),
+    streamsPageUrl ? fetchPage(streamsPageUrl) : Promise.resolve(null),
+  ])
 
+  if (api) {
+    result.channelId = api.channelId ?? result.channelId
+    result.channelTitle = api.channelTitle
+    result.subscriberCount = api.subscriberCount
+    result.thumbnailUrl = api.thumbnailUrl
+  }
+
+  const parsed = channelHtml ? extractFromHtml(channelHtml, handle) : null
+  const pageKnown = Boolean(
+    parsed &&
+      (parsed.channelId ||
+        parsed.channelTitle ||
+        parsed.thumbnailUrl ||
+        parsed.subscriberCount !== null ||
+        parsed.isLive),
+  )
+
+  if (parsed) {
+    if (!result.channelId) result.channelId = parsed.channelId
+    if (!result.channelTitle) result.channelTitle = parsed.channelTitle
+    if (!result.thumbnailUrl) result.thumbnailUrl = parsed.thumbnailUrl
+    if (result.subscriberCount === null) {
+      result.subscriberCount = parsed.subscriberCount
+    }
+
+    if (pageKnown) {
       result.isLive = parsed.isLive
       result.liveKnown = true
       if (parsed.isLive) {
+        result.liveVideoId = parsed.liveVideoId
         if (parsed.liveVideoId) {
-          const apiTitle = result.liveVideoId === parsed.liveVideoId ? result.liveTitle : null
-          result.liveVideoId = parsed.liveVideoId
-          result.liveTitle = (await fetchVideoTitle(parsed.liveVideoId)) ?? apiTitle
+          result.liveTitle = await fetchVideoTitle(parsed.liveVideoId)
         }
       } else {
         result.liveVideoId = null
@@ -480,18 +483,38 @@ export async function fetchChannelInfo(
     }
   }
 
-  const streamsPageUrl = result.channelId
-    ? `https://www.youtube.com/channel/${result.channelId}/streams`
-    : handle
-      ? `https://www.youtube.com/@${handle}/streams`
-      : null
-  if (streamsPageUrl) {
-    const html = await fetchPage(streamsPageUrl)
-    const latest = html ? extractLatestStreamFromHtml(html) : null
-    if (latest) {
-      result.latestStreamTitle = latest.title
-      result.latestStreamVideoId = latest.videoId
+  // Avoid the quota-heavy search endpoint unless the channel page could not
+  // reliably identify the channel or its live state.
+  const effectiveId = result.channelId
+  if (
+    apiKey &&
+    effectiveId &&
+    (!pageKnown || (parsed?.isLive && !parsed.liveVideoId))
+  ) {
+    const live = await fetchLiveViaApi(effectiveId, apiKey)
+    if (live) {
+      if (!pageKnown) {
+        result.isLive = live.isLive
+        result.liveKnown = true
+        result.liveTitle = live.liveTitle
+        result.liveVideoId = live.liveVideoId
+      } else if (parsed?.isLive && live.isLive) {
+        result.liveTitle = live.liveTitle
+        result.liveVideoId = live.liveVideoId
+      }
     }
+  }
+
+  let latestHtml = streamsHtml
+  if (!latestHtml && result.channelId && !streamsPageUrl) {
+    latestHtml = await fetchPage(
+      `https://www.youtube.com/channel/${result.channelId}/streams`,
+    )
+  }
+  const latest = latestHtml ? extractLatestStreamFromHtml(latestHtml) : null
+  if (latest) {
+    result.latestStreamTitle = latest.title
+    result.latestStreamVideoId = latest.videoId
   }
 
   return result
