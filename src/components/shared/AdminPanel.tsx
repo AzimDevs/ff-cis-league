@@ -1096,7 +1096,8 @@ type LiveStatus = "LIVE" | "OFFLINE" | "UNKNOWN";
 
 function streamerStatus(row: AdminStreamerRow): LiveStatus {
   if (row.isLive) return "LIVE";
-  return row.lastCheckedAt ? "OFFLINE" : "UNKNOWN";
+  const hasChannelData = Boolean(row.channelTitle || row.subscriberCount !== null);
+  return row.lastCheckedAt && hasChannelData ? "OFFLINE" : "UNKNOWN";
 }
 
 function StreamerStatusBadge({ status }: { status: LiveStatus }) {

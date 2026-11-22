@@ -25,18 +25,21 @@ async function refreshOne(streamerId: string, apiKey: string | null): Promise<vo
       const row = await db.streamer.findUnique({ where: { id: streamerId } })
       if (!row) return
       const info = await fetchChannelInfo(row.youtubeUrl, apiKey)
+      const metadataAvailable = Boolean(
+        info.channelTitle || info.thumbnailUrl || info.subscriberCount !== null,
+      )
       await db.streamer.update({
         where: { id: row.id },
         data: {
-          channelId: info.channelId,
-          channelTitle: info.channelTitle,
-          subscriberCount: info.subscriberCount,
-          isLive: info.isLive,
-          liveTitle: info.liveTitle,
-          thumbnailUrl: info.thumbnailUrl,
-          liveVideoId: info.liveVideoId,
-          latestStreamTitle: info.latestStreamTitle,
-          latestStreamVideoId: info.latestStreamVideoId,
+          channelId: info.channelId ?? row.channelId,
+          channelTitle: info.channelTitle ?? row.channelTitle,
+          subscriberCount: metadataAvailable ? info.subscriberCount : row.subscriberCount,
+          isLive: info.liveKnown ? info.isLive : row.isLive,
+          liveTitle: info.liveKnown ? info.liveTitle : row.liveTitle,
+          thumbnailUrl: info.thumbnailUrl ?? row.thumbnailUrl,
+          liveVideoId: info.liveKnown ? info.liveVideoId : row.liveVideoId,
+          latestStreamTitle: info.latestStreamTitle ?? row.latestStreamTitle,
+          latestStreamVideoId: info.latestStreamVideoId ?? row.latestStreamVideoId,
           lastCheckedAt: new Date(),
         },
       })

@@ -16,9 +16,12 @@ export async function GET() {
 
   const streamers: StreamerCard[] = rows
     .map((s): StreamerCard => {
+      const hasChannelData = Boolean(
+        s.channelTitle || s.thumbnailUrl || s.subscriberCount !== null,
+      )
       const status: StreamerStatus = s.isLive
         ? 'LIVE'
-        : s.lastCheckedAt
+        : s.lastCheckedAt && hasChannelData
           ? 'OFFLINE'
           : 'UNKNOWN'
       return {
