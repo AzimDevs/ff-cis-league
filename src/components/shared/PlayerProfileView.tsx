@@ -1,12 +1,13 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowLeft, Swords, Trophy } from "lucide-react";
+import { ArrowLeft, Swords } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EloChart } from "@/components/shared/EloChart";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { LevelChip } from "@/components/shared/LevelChip";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
+import { RankBadge } from "@/components/shared/RankBadge";
 import { PlatformChip } from "@/components/shared/PlatformChip";
 import { RoleBadge } from "@/components/shared/RoleBadge";
 import { StatTile } from "@/components/shared/StatTile";
@@ -160,14 +161,14 @@ function PlayerProfileBody({
                 </p>
               </div>
               {player.rank !== null ? (
-                <div className="flex items-center gap-3 rounded-md border border-brand/40 bg-brand/10 px-3.5 py-2.5">
-                  <Trophy className="h-5 w-5 shrink-0 text-white" />
+                <div className="flex items-center gap-3 rounded-md border border-border bg-black/40 px-3.5 py-2.5">
+                  <RankBadge rank={player.rank} size="lg" />
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.05em] text-brand">
-                      Топ-100
+                    <div className="text-[10px] font-bold uppercase tracking-[0.05em] text-muted-foreground">
+                      Место в топе
                     </div>
-                    <div className="font-display text-2xl font-bold leading-none text-brand tabular-nums">
-                      #{player.rank}
+                    <div className="text-[11px] text-muted-foreground">
+                      Рейтинг ЭЛО · топ-100 платформы
                     </div>
                   </div>
                 </div>

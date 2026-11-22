@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { LevelChip } from "@/components/shared/LevelChip";
 import { Logo } from "@/components/shared/Logo";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
+import { RankBadge } from "@/components/shared/RankBadge";
 import { useLogout, useMe } from "@/hooks/use-data";
 import { SIDEBAR_MAIN_ITEMS, SECTION_LABELS, type SectionId } from "@/lib/sections";
 import { APP_VERSION } from "@/lib/version";
@@ -140,9 +141,7 @@ function ProfileWidget({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <span className="tabular-nums">{user.elo} ЭЛО</span>
-            {user.rank !== null && (
-              <span className="text-brand">#{user.rank}</span>
-            )}
+            {user.rank !== null && <RankBadge rank={user.rank} size="sm" />}
           </div>
         </div>
         <LevelChip level={user.level} size="sm" />

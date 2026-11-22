@@ -61,6 +61,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { LevelChip } from "@/components/shared/LevelChip";
 import { NEWS_TAG_OPTIONS, NewsTagBadge, TimeAgo } from "@/components/shared/NewsTagBadge";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
+import { RankBadge } from "@/components/shared/RankBadge";
 import { StreamerAvatar } from "@/components/shared/StreamerAvatar";
 import { RoleBadge } from "@/components/shared/RoleBadge";
 import { RowSkeleton } from "@/components/shared/Skeletons";
@@ -520,11 +521,7 @@ function UserRow({
         </div>
       </div>
       <LevelChip level={user.level} size="sm" />
-      {user.rank !== null && (
-        <span className="hidden rounded border border-[#FFDD00]/40 bg-[#FFDD00]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#FFDD00] tabular-nums sm:inline">
-          #{user.rank}
-        </span>
-      )}
+      {user.rank !== null && <RankBadge rank={user.rank} size="sm" className="hidden sm:inline-flex" />}
       <Button
         variant="outline"
         size="icon"

@@ -8,10 +8,10 @@ import { SectionHeader } from "@/components/shared/SectionHeader";
 import { StatTile } from "@/components/shared/StatTile";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { LevelChip } from "@/components/shared/LevelChip";
+import { RankBadge } from "@/components/shared/RankBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { CardSkeleton } from "@/components/shared/Skeletons";
 import type { GuildCard } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
 
 const GRID_VARIANTS: Variants = {
@@ -23,14 +23,6 @@ const CARD_VARIANTS: Variants = {
   hidden: { opacity: 0, y: 12 },
   show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" } },
 };
-
-const RANK_CHIP_CLASSES: Record<number, string> = {
-  1: "border-[#FFDD00]/50 bg-[#FFDD00]/10 text-[#FFDD00]",
-  2: "border-[#E8EAEE]/50 bg-[#E8EAEE]/10 text-[#E8EAEE]",
-  3: "border-[#FF8A3D]/50 bg-[#FF8A3D]/10 text-[#FF8A3D]",
-};
-
-const RANK_CHIP_FALLBACK = "border-border bg-accent text-muted-foreground";
 
 function pluralPlayers(count: number): string {
   const mod10 = count % 10;
@@ -59,14 +51,7 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
             <span className="tabular-nums">{pluralPlayers(guild.membersCount)}</span>
           </div>
         </div>
-        <span
-          className={cn(
-            "shrink-0 rounded border px-2 py-1 font-display text-sm font-bold tabular-nums",
-            RANK_CHIP_CLASSES[guild.rank] ?? RANK_CHIP_FALLBACK
-          )}
-        >
-          #{guild.rank}
-        </span>
+        <RankBadge rank={guild.rank} size="md" />
       </div>
 
       {guild.description && (
@@ -137,11 +122,7 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
                     <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
                       W: {member.wins}
                     </span>
-                    {member.rank !== null && (
-                      <span className="shrink-0 rounded bg-[#FFDD00]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#FFDD00] tabular-nums">
-                        #{member.rank}
-                      </span>
-                    )}
+                    {member.rank !== null && <RankBadge rank={member.rank} size="sm" />}
                   </button>
                 </li>
               ))}

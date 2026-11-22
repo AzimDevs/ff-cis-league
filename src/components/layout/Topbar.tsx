@@ -5,6 +5,7 @@ import { Flame, Menu, Search, Swords, Trophy, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
+import { RankBadge } from "@/components/shared/RankBadge";
 import { useGuilds, useLeaderboard, useMe, useStats } from "@/hooks/use-data";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
@@ -140,9 +141,7 @@ function GlobalSearch() {
                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                         {p.elo} ЭЛО
                       </span>
-                      <span className="w-9 shrink-0 text-right text-xs font-bold text-brand tabular-nums">
-                        #{p.rank}
-                      </span>
+                      {p.rank != null && <RankBadge rank={p.rank} size="sm" />}
                     </button>
                   ))}
                 </div>
@@ -163,9 +162,7 @@ function GlobalSearch() {
                         <Users className="h-3 w-3" />
                         {g.membersCount}
                       </span>
-                      <span className="w-9 shrink-0 text-right text-xs font-bold text-brand tabular-nums">
-                        #{g.rank}
-                      </span>
+                      <RankBadge rank={g.rank} size="sm" />
                     </button>
                   ))}
                 </div>

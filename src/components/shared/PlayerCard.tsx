@@ -2,13 +2,14 @@
 
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Camera, Loader2, LogOut, RefreshCw, Swords, Target, Trash2, Trophy, X } from "lucide-react";
+import { Camera, Loader2, LogOut, RefreshCw, Swords, Target, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AnimatedNumber } from "@/components/shared/AnimatedNumber";
 import { LevelChip } from "@/components/shared/LevelChip";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { PlatformChip } from "@/components/shared/PlatformChip";
+import { RankBadge } from "@/components/shared/RankBadge";
 import { RoleBadge } from "@/components/shared/RoleBadge";
 import { StatTile } from "@/components/shared/StatTile";
 import { useInvalidateAll, useLogout, useSetAvatar, useToastError } from "@/hooks/use-data";
@@ -161,14 +162,16 @@ export function PlayerCard({ user, editable = false }: { user: PublicUser; edita
           </div>
 
           {user.rank !== null ? (
-            <div className="flex items-center gap-3 rounded-md border border-brand/40 bg-brand/10 px-3.5 py-2.5">
-              <Trophy className="h-5 w-5 shrink-0 text-white" />
+            <div className="flex items-center gap-3 rounded-md border border-border bg-black/40 px-3.5 py-2.5">
+              <RankBadge rank={user.rank} size="lg">
+                #<AnimatedNumber value={user.rank} />
+              </RankBadge>
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.05em] text-brand">
-                  Топ-100
+                <div className="text-[10px] font-bold uppercase tracking-[0.05em] text-muted-foreground">
+                  Место в топе
                 </div>
-                <div className="font-display text-2xl font-bold leading-none text-brand tabular-nums">
-                  #<AnimatedNumber value={user.rank} />
+                <div className="text-[11px] text-muted-foreground">
+                  Рейтинг ЭЛО · топ-100 платформы
                 </div>
               </div>
             </div>

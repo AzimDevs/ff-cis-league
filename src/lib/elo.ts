@@ -50,19 +50,27 @@ export function levelBadgeStyle(level: number): LevelBadgeStyle {
 }
 
 /**
- * Rank pill palette (place in top): bright medals keyed by place,
- * neutral dark pill beyond top-10.
+ * Rank pill palette (place in top): max-saturated medals, exactly like the
+ * FF reference sheet — #1 gold, #2 silver, #3 bronze, #4–100 straight red.
+ * Dark digits on the bright fill, like the in-game badges.
  */
-const PILL_BG = ['#FFD24A', '#FFFFFF', '#FF8A3D', '#FF4444', '#FF4444', '#FF4444', '#FF4444', '#FF4444', '#FF4444', '#F03333']
+const RANK_GOLD = '#FFD400'
+const RANK_SILVER = '#F4F6F9'
+const RANK_BRONZE = '#FF8A1E'
+const RANK_RED = '#FF2735'
 
 export function rankBadgeStyle(rank: number): LevelBadgeStyle {
   const r = Math.max(1, Math.round(rank))
-  if (r > 10) return { bg: '#2A2E36', text: '#A6ADB8' }
-  // Top-3 medals keep dark text on the bright fill; red pills read best with white.
-  return {
-    bg: PILL_BG[r - 1],
-    text: r <= 3 ? '#101114' : '#FFFFFF',
-  }
+  if (r > 100) return { bg: '#2A2E36', text: '#A6ADB8' }
+  if (r === 1) return { bg: RANK_GOLD, text: '#231A00' }
+  if (r === 2) return { bg: RANK_SILVER, text: '#161A20' }
+  if (r === 3) return { bg: RANK_BRONZE, text: '#2B1000' }
+  return { bg: RANK_RED, text: '#2E0509' }
+}
+
+/** Same palette as hex, for consumers that need raw color (glow, borders). */
+export function rankAccent(rank: number): string {
+  return rankBadgeStyle(rank).bg
 }
 
 export function winrate(wins: number, losses: number): number | null {

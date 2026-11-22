@@ -827,7 +827,10 @@ function widgetHtml(id: string, bootJson: string): string {
     setNum(byId(key + "-st"), String(p.winStreak || 0));
     var stBox = byId(key + "-stbox");
     if (stBox) stBox.classList.toggle("hot", (p.winStreak || 0) >= 2);
-    setTxt(byId(key + "-sub"), (p.rank ? "ТОП #" + p.rank : "ТОП —") + " · УР. " + (p.level || 1));
+    var rankCol = p.rank === 1 ? "#FFD400" : p.rank === 2 ? "#F4F6F9" : p.rank === 3 ? "#FF8A1E" : "#FF2735";
+    setHtml(byId(key + "-sub"), p.rank
+      ? '<span style="color:' + rankCol + '">ТОП #' + p.rank + "</span> · УР. " + (p.level || 1)
+      : "ТОП — · УР. " + (p.level || 1));
     setHtml(byId(key + "-spark"), sparkline(p.eloHistory, curAccent));
     setHtml(byId(key + "-ava"), p.hasAvatar
       ? '<img src="/api/players/' + esc(p.id) + '/avatar?v=' + (p.avatarVersion || 0) + '" alt="">'
