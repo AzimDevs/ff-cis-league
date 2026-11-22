@@ -25,6 +25,8 @@ export interface PublicUser {
   platform: string | null
   hasAvatar: boolean
   avatarVersion: number | null
+  /** Баннер профиля (data URL): фон карточки игрока. Опционально. */
+  bannerUrl?: string | null
 }
 
 export interface LeaderboardPlayer {
@@ -89,6 +91,8 @@ export interface StreamerCard {
   liveVideoId: string | null
   contactType: StreamerContactType | null
   contactValue: string | null
+  /** Эффект карточки, выбранный стримером: "fire" | "gold" | ... | null */
+  effect: string | null
 }
 
 export interface PlatformStats {
@@ -258,6 +262,36 @@ export interface WidgetLayoutConfig {
   animGlobal: boolean
   /** Pop-анимация цифр счёта (по умолчанию включена). */
   animPopScore: boolean
+}
+
+/** Данные карточек виджета, когда заруба ещё не идёт (стабильная ссылка OBS). */
+export interface WidgetIdleData {
+  guildA: string
+  guildB: string
+  playerA: string
+  playerB: string
+}
+
+/**
+ * Персональная композиция виджета стримера: живёт на пользователе, а не на
+ * зарубе — настроил один раз, OBS-ссылка не меняется от зарубы к зарубе.
+ */
+export interface WidgetUserConfig {
+  accent: string
+  bg: string
+  scale: number
+  keys: WidgetLayoutMap
+  animGlobal: boolean
+  animPopScore: boolean
+  idle: WidgetIdleData
+}
+
+/** GET /api/widget/config — персональный виджет + стабильный OBS-токен. */
+export interface WidgetConfigState {
+  config: WidgetUserConfig
+  token: string
+  zarubaId: string | null
+  zarubaStatus: 'live' | 'finished' | null
 }
 
 /** Public zaruba state polled by the OBS widget. */

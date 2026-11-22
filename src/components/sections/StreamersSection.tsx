@@ -5,6 +5,7 @@ import { motion, type Variants } from "framer-motion";
 import { AlertTriangle, ExternalLink, MessageCircle, Radio, Send, User, Youtube } from "lucide-react";
 
 import { useStreamers, useToastError } from "@/hooks/use-data";
+import { streamerEffectByKey } from "@/lib/streamer-effects";
 import type { StreamerCard } from "@/lib/types";
 import { cn, streamerContactHref } from "@/lib/utils";
 import { SectionHeader } from "@/components/shared/SectionHeader";
@@ -38,8 +39,8 @@ const CARD_VARIANTS: Variants = {
 function StatusBadge({ status }: { status: StreamerCard["status"] }) {
   if (status === "LIVE") {
     return (
-      <span className="inline-flex items-center gap-2 rounded-md border border-loss/50 bg-loss/15 px-2.5 py-1 font-display text-xs font-bold uppercase tracking-wider text-loss">
-        <span className="pulse-live h-1.5 w-1.5 rounded-full bg-loss" />
+      <span className="fx-live inline-flex items-center gap-2 rounded-md border border-loss/50 bg-loss/15 px-2.5 py-1 font-display text-xs font-bold uppercase tracking-wider text-loss">
+        <span aria-hidden="true" className="fx-live__dot" />
         В эфире
       </span>
     );
@@ -78,13 +79,18 @@ function StreamerItem({ streamer }: { streamer: StreamerCard }) {
       })
     : "—";
 
+  const effect = streamerEffectByKey(streamer.effect);
+  const EffectIcon = effect?.icon;
+
   return (
     <motion.article
       variants={CARD_VARIANTS}
       whileHover={{ y: -2 }}
       className={cn(
         "flex flex-col rounded-md border bg-card p-4 transition-colors",
-        streamer.isLive ? "border-loss/40" : "border-border hover:border-border-strong"
+        streamer.isLive ? "border-loss/40" : "border-border hover:border-border-strong",
+        effect && `fx-card fx-card--${effect.key}`,
+        effect && streamer.isLive && "fx-on"
       )}
     >
       <div className="flex items-center gap-3">
@@ -187,6 +193,12 @@ function StreamerItem({ streamer }: { streamer: StreamerCard }) {
           </Button>
         )}
       </div>
+
+      {effect && EffectIcon && (
+        <span aria-hidden="true" className="fx-corner" style={{ color: effect.color }}>
+          <EffectIcon />
+        </span>
+      )}
     </motion.article>
   );
 }

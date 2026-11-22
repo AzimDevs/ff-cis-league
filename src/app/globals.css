@@ -257,3 +257,384 @@
     transform: translateX(100%);
   }
 }
+
+/* ============================================================
+   Streamer card effects (раздел «Стримеры»).
+   Пользовательские акценты, выбранные стримером — санкционированное
+   исключение из правила «плоско, без свечений»: свечение живёт только
+   на карточках с эффектом и на LIVE-бейдже, не на общем UI.
+   Классы (используются пикером для превью):
+     .fx-card            — база: relative для слоёв эффекта
+     .fx-card--fire      — пламя (оранжево-красный flicker)
+     .fx-card--gold      — золото (медленный shimmer-пульс)
+     .fx-card--neon      — неон (бирюзовая двойная обводка)
+     .fx-card--ice       — лёд (морозное «дыхание» яркости)
+     .fx-card--storm     — шторм (фиолетовые вспышки-разряды)
+     .fx-card--skull     — череп (красный пульс «сердцебиения»)
+     .fx-on              — карточка в эфире: свечение сильнее
+     .fx-corner          — парящая иконка эффекта в правом верхнем углу
+     .fx-live            — анимированный LIVE-бейдж (точка + ping-кольца + блик)
+   ============================================================ */
+
+/* База карточки с эффектом: слой свечения рисует ::before */
+.fx-card {
+  position: relative;
+}
+
+.fx-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Огонь: рваные оранжево-красные всполохи по контуру */
+.fx-card--fire::before {
+  border: 1px solid rgba(255, 90, 30, 0.55);
+  box-shadow:
+    0 0 14px rgba(255, 90, 30, 0.32),
+    0 0 34px rgba(255, 61, 20, 0.16),
+    inset 0 0 18px rgba(255, 90, 30, 0.08);
+  animation: fxFire 1.7s linear infinite;
+}
+
+@keyframes fxFire {
+  0%,
+  100% {
+    box-shadow:
+      0 0 14px rgba(255, 90, 30, 0.32),
+      0 0 34px rgba(255, 61, 20, 0.16),
+      inset 0 0 18px rgba(255, 90, 30, 0.08);
+  }
+  9% {
+    box-shadow:
+      0 0 20px rgba(255, 122, 40, 0.5),
+      0 0 44px rgba(255, 61, 20, 0.24),
+      inset 0 0 22px rgba(255, 90, 30, 0.14);
+  }
+  17% {
+    box-shadow:
+      0 0 10px rgba(255, 90, 30, 0.26),
+      0 0 26px rgba(255, 61, 20, 0.12),
+      inset 0 0 14px rgba(255, 90, 30, 0.07);
+  }
+  31% {
+    box-shadow:
+      0 0 22px rgba(255, 133, 51, 0.55),
+      0 0 52px rgba(255, 80, 10, 0.3),
+      inset 0 0 26px rgba(255, 90, 30, 0.17);
+  }
+  45% {
+    box-shadow:
+      0 0 12px rgba(255, 90, 30, 0.3),
+      0 0 30px rgba(255, 61, 20, 0.14),
+      inset 0 0 16px rgba(255, 90, 30, 0.09);
+  }
+  58% {
+    box-shadow:
+      0 0 24px rgba(255, 110, 40, 0.52),
+      0 0 56px rgba(255, 61, 20, 0.28),
+      inset 0 0 24px rgba(255, 90, 30, 0.15);
+  }
+  72% {
+    box-shadow:
+      0 0 16px rgba(255, 90, 30, 0.36),
+      0 0 38px rgba(255, 61, 20, 0.18),
+      inset 0 0 18px rgba(255, 90, 30, 0.1);
+  }
+  86% {
+    box-shadow:
+      0 0 26px rgba(255, 140, 60, 0.6),
+      0 0 60px rgba(255, 61, 20, 0.32),
+      inset 0 0 28px rgba(255, 90, 30, 0.18);
+  }
+}
+
+/* Золото: медленный чемпионский shimmer-пульс по рамке */
+.fx-card--gold::before {
+  border: 1px solid rgba(255, 212, 0, 0.45);
+  box-shadow:
+    0 0 12px rgba(255, 212, 0, 0.16),
+    inset 0 0 14px rgba(255, 212, 0, 0.05);
+  animation: fxGold 3.6s ease-in-out infinite;
+}
+
+@keyframes fxGold {
+  0%,
+  100% {
+    border-color: rgba(255, 212, 0, 0.35);
+    box-shadow:
+      0 0 12px rgba(255, 212, 0, 0.16),
+      inset 0 0 14px rgba(255, 212, 0, 0.05);
+  }
+  50% {
+    border-color: rgba(255, 224, 80, 0.85);
+    box-shadow:
+      0 0 26px rgba(255, 212, 0, 0.42),
+      0 0 56px rgba(255, 180, 0, 0.14),
+      inset 0 0 26px rgba(255, 212, 0, 0.14);
+  }
+}
+
+/* Неон: двойная бирюзовая обводка с ровным пульсом */
+.fx-card--neon::before {
+  border: 1px solid rgba(0, 229, 207, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(0, 229, 207, 0.14),
+    0 0 10px rgba(0, 229, 207, 0.25),
+    inset 0 0 12px rgba(0, 229, 207, 0.08);
+  animation: fxNeon 2.6s ease-in-out infinite;
+}
+
+@keyframes fxNeon {
+  0%,
+  100% {
+    border-color: rgba(0, 229, 207, 0.55);
+    box-shadow:
+      0 0 0 1px rgba(0, 229, 207, 0.14),
+      0 0 10px rgba(0, 229, 207, 0.25),
+      inset 0 0 12px rgba(0, 229, 207, 0.08);
+  }
+  50% {
+    border-color: rgba(0, 229, 207, 0.9);
+    box-shadow:
+      0 0 0 1px rgba(0, 229, 207, 0.3),
+      0 0 22px rgba(0, 229, 207, 0.5),
+      inset 0 0 22px rgba(0, 229, 207, 0.16);
+  }
+}
+
+/* Лёд: бледный морозный иней + лёгкое «дыхание» яркости */
+.fx-card--ice::before {
+  border: 1px solid rgba(88, 199, 244, 0.45);
+  box-shadow:
+    0 0 12px rgba(88, 199, 244, 0.2),
+    inset 0 0 16px rgba(88, 199, 244, 0.08);
+  animation: fxIce 5s ease-in-out infinite;
+}
+
+@keyframes fxIce {
+  0%,
+  100% {
+    filter: brightness(1);
+    box-shadow:
+      0 0 12px rgba(88, 199, 244, 0.2),
+      inset 0 0 16px rgba(88, 199, 244, 0.08);
+  }
+  50% {
+    filter: brightness(1.12);
+    box-shadow:
+      0 0 22px rgba(140, 220, 255, 0.4),
+      inset 0 0 26px rgba(88, 199, 244, 0.14);
+  }
+}
+
+/* Шторм: резкие фиолетовые вспышки-разряды по контуру */
+.fx-card--storm::before {
+  border: 1px solid rgba(166, 107, 255, 0.45);
+  box-shadow:
+    0 0 12px rgba(166, 107, 255, 0.22),
+    inset 0 0 14px rgba(166, 107, 255, 0.07);
+  animation: fxStorm 3.1s linear infinite;
+}
+
+@keyframes fxStorm {
+  0%,
+  36%,
+  52%,
+  63%,
+  100% {
+    border-color: rgba(166, 107, 255, 0.45);
+    box-shadow:
+      0 0 12px rgba(166, 107, 255, 0.22),
+      inset 0 0 14px rgba(166, 107, 255, 0.07);
+  }
+  37%,
+  45% {
+    border-color: rgba(196, 150, 255, 0.95);
+    box-shadow:
+      0 0 26px rgba(178, 124, 255, 0.55),
+      0 0 60px rgba(140, 80, 240, 0.25),
+      inset 0 0 24px rgba(166, 107, 255, 0.16);
+  }
+  64%,
+  72% {
+    border-color: rgba(178, 124, 255, 0.8);
+    box-shadow:
+      0 0 20px rgba(178, 124, 255, 0.42),
+      0 0 44px rgba(140, 80, 240, 0.18),
+      inset 0 0 20px rgba(166, 107, 255, 0.12);
+  }
+}
+
+/* Череп: угрожающий красный пульс с двойным ударом */
+.fx-card--skull::before {
+  border: 1px solid rgba(255, 39, 53, 0.4);
+  box-shadow:
+    0 0 10px rgba(255, 39, 53, 0.22),
+    inset 0 0 12px rgba(255, 39, 53, 0.08);
+  animation: fxSkull 2.2s ease-in-out infinite;
+}
+
+@keyframes fxSkull {
+  0%,
+  100% {
+    border-color: rgba(255, 39, 53, 0.4);
+    box-shadow:
+      0 0 10px rgba(255, 39, 53, 0.22),
+      inset 0 0 12px rgba(255, 39, 53, 0.08);
+  }
+  14% {
+    border-color: rgba(255, 60, 72, 0.9);
+    box-shadow:
+      0 0 24px rgba(255, 39, 53, 0.5),
+      0 0 54px rgba(255, 39, 53, 0.2),
+      inset 0 0 22px rgba(255, 39, 53, 0.15);
+  }
+  28% {
+    box-shadow:
+      0 0 14px rgba(255, 39, 53, 0.3),
+      inset 0 0 14px rgba(255, 39, 53, 0.1);
+  }
+  42% {
+    border-color: rgba(255, 60, 72, 0.85);
+    box-shadow:
+      0 0 22px rgba(255, 39, 53, 0.45),
+      0 0 48px rgba(255, 39, 53, 0.18),
+      inset 0 0 20px rgba(255, 39, 53, 0.13);
+  }
+}
+
+/* Карточка в эфире: свечение заметно сильнее */
+.fx-card.fx-on::before {
+  filter: brightness(1.3) saturate(1.15);
+}
+
+.fx-card.fx-on .fx-corner {
+  opacity: 1;
+}
+
+/* Парящая иконка эффекта в правом верхнем углу карточки.
+   Цвет задаётся инлайном (style={{ color }}), свечение — от currentColor. */
+.fx-corner {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  font-size: 28px;
+  line-height: 1;
+  opacity: 0.9;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px currentColor);
+  animation: fxFloat 3.4s ease-in-out infinite;
+}
+
+@keyframes fxFloat {
+  0%,
+  100% {
+    transform: translateY(-3px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(3px) rotate(4deg);
+  }
+}
+
+/* Анимированный LIVE-бейдж: пульс точки + два расходящихся ping-кольца
+   + диагональный блик, проходящий по бейджу раз в ~3 секунды. */
+.fx-live {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Точка с двумя ping-кольцами (::before / ::after на самой точке) */
+.fx-live__dot {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--loss);
+  animation: fxLiveDot 1.6s ease-in-out infinite;
+}
+
+@keyframes fxLiveDot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.78);
+    opacity: 0.72;
+  }
+}
+
+.fx-live__dot::before,
+.fx-live__dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(255, 46, 62, 0.55);
+  animation: fxLivePing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.fx-live__dot::after {
+  animation-delay: 0.9s;
+}
+
+@keyframes fxLivePing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* Диагональный блик: быстрый проход, затем пауза до следующего цикла */
+.fx-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateX(-130%);
+  background: linear-gradient(
+    105deg,
+    transparent 32%,
+    rgba(255, 255, 255, 0.26) 48%,
+    rgba(255, 255, 255, 0.08) 54%,
+    transparent 68%
+  );
+  animation: fxLiveShine 3.2s ease-in-out infinite;
+}
+
+@keyframes fxLiveShine {
+  0% {
+    transform: translateX(-130%);
+  }
+  38% {
+    transform: translateX(130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+/* Доступность: при reduced-motion все эффекты замирают,
+   статичное свечение из базовых правил остаётся */
+@media (prefers-reduced-motion: reduce) {
+  .fx-card::before,
+  .fx-card.fx-on::before,
+  .fx-corner,
+  .fx-live,
+  .fx-live__dot,
+  .fx-live__dot::before,
+  .fx-live__dot::after {
+    animation: none !important;
+  }
+}

@@ -103,7 +103,13 @@ function PlayerProfileBody({
       <div className="space-y-3">
         <article className="overflow-hidden rounded-md border border-border bg-card">
           <div aria-hidden="true" className="h-0.5 w-full bg-brand" />
-          <div className="p-4 md:p-5">
+          {player.bannerUrl ? (
+            <div aria-hidden="true" className="relative h-24 w-full overflow-hidden sm:h-28">
+              <img src={player.bannerUrl} alt="" className="h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-card" />
+            </div>
+          ) : null}
+          <div className={cn("p-4 md:p-5", player.bannerUrl && "pt-3")}>
             {/* Header */}
             <div className="flex items-center gap-4">
               <PlayerAvatar

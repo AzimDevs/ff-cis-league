@@ -25,6 +25,16 @@ model User {
   avatarUrl       String?
   hasAvatar       Boolean   @default(false)
   avatarUpdatedAt DateTime?
+  // Profile banner (data URL): the background of the player card everywhere.
+  // Uploading is available to STREAMER/ADMIN; admins can grant one to anyone.
+  bannerUrl       String?
+  bannerUpdatedAt DateTime?
+  // Stable OBS widget link token: set the widget once, it follows the user's
+  // current zaruba (or shows idle placeholders when no zaruba is running).
+  widgetToken String? @unique
+  // Per-user widget composition: accent/bg/scale/layout + idle names (JSON).
+  // Survives across zarubas so the streamer configures OBS a single time.
+  widgetCfg   String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   guildId   String?
@@ -162,6 +172,8 @@ model Streamer {
   // Viewer contact: "whatsapp" (phone digits) | "telegram" (username) | null
   contactType     String?
   contactValue    String?
+  // Card effect chosen by the streamer: "fire" | "gold" | "neon" | ... | null
+  effect          String?
   lastCheckedAt   DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

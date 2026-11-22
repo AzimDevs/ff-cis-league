@@ -17,8 +17,11 @@ import type {
   PublicUser,
   StreamerCard,
   ZarubaHistoryEntry,
+  WidgetConfigState,
+  WidgetIdleData,
   WidgetLayoutConfig,
   WidgetLayoutItem,
+  WidgetUserConfig,
   ZarubaManageState,
   ZarubaSide,
   ZarubaState,
@@ -208,73 +211,52 @@ export function useCancelZaruba() {
   });
 }
 
-export function useZarubaWidgetStyle() {
+/* ---------- личный виджет OBS (стабильная ссылка) ---------- */
+
+/** Персональный виджет + токен стабильной OBS-ссылки + активная заруба. */
+export function useWidgetConfig(enabled: boolean) {
+  return useQuery({
+    queryKey: ["widget", "config"],
+    queryFn: () => fetchJson<WidgetConfigState>("/api/widget/config"),
+    refetchInterval: 5000,
+    enabled,
+  });
+}
+
+/**
+ * Изменение персонального виджета: общий стиль (акцент/фон/масштаб),
+ * раскладка карточек, idle-подписи. Всё живёт на пользователе —
+ * настройки переживают зарубы, OBS подхватывает за секунду.
+ */
+export function useWidgetConfigPatch() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (vars: {
-      zarubaId: string;
       accent?: string;
       bg?: string;
       scale?: number;
-      layout?: {
-        keys?: Record<string, Partial<WidgetLayoutItem>>;
-        animGlobal?: boolean;
-        animPopScore?: boolean;
-      };
-      layoutReset?: boolean;
+      keys?: Record<string, Partial<WidgetLayoutItem>>;
+      animGlobal?: boolean;
+      animPopScore?: boolean;
+      idle?: Partial<WidgetIdleData>;
+      reset?: boolean;
     }) =>
-      fetchJson<{ ok: boolean }>(`/api/zaruba/${vars.zarubaId}/widget`, {
+      fetchJson<{ ok: boolean; config: WidgetUserConfig }>("/api/widget/config", {
         method: "PATCH",
         body: JSON.stringify({
           accent: vars.accent,
           bg: vars.bg,
           scale: vars.scale,
-          layout: vars.layout,
-          layoutReset: vars.layoutReset,
+          keys: vars.keys,
+          animGlobal: vars.animGlobal,
+          animPopScore: vars.animPopScore,
+          idle: vars.idle,
+          reset: vars.reset,
         }),
       }),
-    onSuccess: (_d, vars) => {
-      qc.setQueryData<{ zaruba: ZarubaManageState | null }>(
-        ["zaruba", "manage"],
-        (old) =>
-          old?.zaruba
-            ? {
-                zaruba: {
-                  ...old.zaruba,
-                  widget: {
-                    accent: vars.accent ?? old.zaruba.widget.accent,
-                    bg: vars.bg ?? old.zaruba.widget.bg,
-                    scale:
-                      typeof vars.scale === "number"
-                        ? vars.scale
-                        : old.zaruba.widget.scale,
-                    layout: vars.layoutReset
-                      ? null
-                      : (() => {
-                          const prev =
-                            old.zaruba.widget.layout ??
-                            ({ keys: {}, animGlobal: true, animPopScore: true } as WidgetLayoutConfig);
-                          const next: WidgetLayoutConfig = {
-                            ...prev,
-                            keys: { ...prev.keys },
-                          };
-                          if (vars.layout?.keys) {
-                            for (const [k, item] of Object.entries(vars.layout.keys)) {
-                              next.keys[k] = { ...next.keys[k], ...item } as WidgetLayoutItem;
-                            }
-                          }
-                          if (typeof vars.layout?.animGlobal === "boolean") {
-                            next.animGlobal = vars.layout.animGlobal;
-                          }
-                          if (typeof vars.layout?.animPopScore === "boolean") {
-                            next.animPopScore = vars.layout.animPopScore;
-                          }
-                          return next;
-                        })(),
-                  },
-                },
-              }
-            : old
+    onSuccess: (data) => {
+      qc.setQueryData(["widget", "config"], (old: WidgetConfigState | undefined) =>
+        old ? { ...old, config: data.config } : old
       );
     },
   });
@@ -348,6 +330,43 @@ export function useSetPlatform() {
         body: JSON.stringify({ platform: vars.platform }),
       }),
     onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+/** Upload (data URL) or remove the profile banner. Streamer/admin only. */
+export function useSetBanner() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { image?: string; remove?: boolean }) =>
+      vars.remove
+        ? fetchJson<{ ok: boolean }>("/api/profile/banner", { method: "DELETE" })
+        : fetchJson<{ ok: boolean }>("/api/profile/banner", {
+            method: "POST",
+            body: JSON.stringify({ image: vars.image }),
+          }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+/** Choose a card effect for the linked streamer channel. */
+export function useSetStreamerEffect() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { effect: string | null }) =>
+      fetchJson<{ ok: boolean }>("/api/streamers/effect", {
+        method: "PATCH",
+        body: JSON.stringify({ effect: vars.effect }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["streamers"] }),
+  });
+}
+
+/** Current card effect of the logged-in streamer (null when none). */
+export function useStreamerEffect(enabled: boolean) {
+  return useQuery({
+    queryKey: ["streamers", "effect"],
+    queryFn: () => fetchJson<{ effect: string | null }>("/api/streamers/effect"),
+    enabled,
   });
 }
 

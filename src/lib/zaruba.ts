@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { hashPassword, type SessionUser } from "@/lib/auth";
 import { eloDeltaForMatch, winrate } from "@/lib/elo";
 import {
+  BODY_TP_LIMIT,
   MIN_HS,
   ROOM_WIN_SCORE,
   TP_REASONS as TP_PRESETS,
@@ -15,11 +16,13 @@ import {
 import type {
   WidgetAnimStyle,
   WidgetGuildCard,
+  WidgetIdleData,
   WidgetLayoutConfig,
   WidgetLayoutItem,
   WidgetLayoutMap,
   WidgetPlayerCard,
   WidgetPlayerFields,
+  WidgetUserConfig,
   ZarubaHistoryEntry,
   ZarubaManageState,
   ZarubaManagePlayer,
@@ -57,6 +60,17 @@ export type WidgetKey = (typeof WIDGET_KEYS)[number];
 /** Player-card keys — the only widgets with per-field visibility. */
 const PLAYER_KEYS: readonly string[] = ["playerA", "playerB"];
 
+/** Дефолтная композиция 1920x1080: якоря карточек (в %) и px-бокс. */
+const WIDGET_DEFAULT_POS: Record<WidgetKey, { x: number; y: number }> = {
+  guildA: { x: 2.5, y: 4.6 },
+  guildB: { x: 66.7, y: 4.6 },
+  score: { x: 40.8, y: 4.6 },
+  playerA: { x: 2.5, y: 17.4 },
+  playerB: { x: 58.2, y: 17.4 },
+  rounds: { x: 43.3, y: 18.3 },
+  anim: { x: 0, y: 0 },
+};
+
 /** Default card box in px (inner layout space, before zoom), 1920x1080 base. */
 const WIDGET_DEFAULT_SIZE: Record<WidgetKey, { w: number; h: number }> = {
   guildA: { w: 360, h: 0 },
@@ -72,9 +86,10 @@ const PLAYER_FIELDS = ["wr", "wins", "losses", "streak", "elo", "spark", "rank",
 
 function defaultLayoutItem(key: WidgetKey): WidgetLayoutItem {
   const size = WIDGET_DEFAULT_SIZE[key] ?? { w: 0, h: 0 };
+  const pos = WIDGET_DEFAULT_POS[key] ?? { x: 0, y: 0 };
   return {
-    x: 0,
-    y: 0,
+    x: pos.x,
+    y: pos.y,
     ws: 1,
     on: true,
     w: size.w,
@@ -521,6 +536,7 @@ async function widgetState(z: {
   widgetLayout: string | null;
   streamUrl: string | null;
   streamerId: string | null;
+  createdById: string | null;
   updatedAt: Date;
 }): Promise<ZarubaState> {
   const [guildA, guildB, lastRoom, streamer] = await Promise.all([
@@ -551,6 +567,17 @@ async function widgetState(z: {
 
   const playerA = z.roomPlayerAId ? await playerWidgetCard(z.roomPlayerAId) : null;
   const playerB = z.roomPlayerBId ? await playerWidgetCard(z.roomPlayerBId) : null;
+
+  // Личная композиция владельца зарубы сильнее столбцов конкретной зарубы:
+  // стример настраивает виджет один раз, и все его зарубы выглядят одинаково.
+  const ownerId = z.streamerId ?? z.createdById;
+  const owner = ownerId
+    ? await db.user.findUnique({ where: { id: ownerId }, select: { widgetCfg: true } })
+    : null;
+  const ownerCfg = owner?.widgetCfg ? parseUserWidgetCfg(owner.widgetCfg) : null;
+  const layout = ownerCfg
+    ? { keys: ownerCfg.keys, animGlobal: ownerCfg.animGlobal, animPopScore: ownerCfg.animPopScore }
+    : parseWidgetLayout(z.widgetLayout);
 
   return {
     id: z.id,
@@ -595,10 +622,10 @@ async function widgetState(z: {
         }
       : null,
     widget: {
-      accent: z.widgetAccent,
-      bg: z.widgetBg,
-      scale: z.widgetScale,
-      layout: parseWidgetLayout(z.widgetLayout),
+      accent: ownerCfg ? ownerCfg.accent : z.widgetAccent,
+      bg: ownerCfg ? ownerCfg.bg : z.widgetBg,
+      scale: ownerCfg ? ownerCfg.scale : z.widgetScale,
+      layout,
     },
     updatedAt: z.updatedAt.toISOString(),
   };
@@ -748,7 +775,7 @@ export async function openRoom(
   }
 
   // Roster entries are created on first entry; a player always keeps his side.
-  const ensure = async (userId: string, side: ZarubaSide, guildId: string) => {
+  const ensure = async (userId: string, side: ZarubaSide) => {
     let row = await db.zarubaPlayer.findUnique({
       where: { zarubaId_userId: { zarubaId, userId } },
     });
@@ -759,14 +786,14 @@ export async function openRoom(
     } else if ((row.side === "B" ? "B" : "A") !== side) {
       throw new Error("Этот игрок уже выступает за другую гильдию в этой зарубе");
     }
-    // A freshly created card joins the guild it plays for (if it had none).
-    await db.user.updateMany({ where: { id: userId, guildId: null }, data: { guildId } });
+    // Игрок, выступающий за гильдию в зарубе, НЕ привязывается к ней:
+    // гильдия на карточке игрока меняется только явно, самим игроком.
     return row;
   };
 
   const [rosterA, rosterB] = await Promise.all([
-    ensure(userA.id, "A", z.guildAId),
-    ensure(userB.id, "B", z.guildBId),
+    ensure(userA.id, "A"),
+    ensure(userB.id, "B"),
   ]);
   if (!rosterA || !rosterB) throw new Error("Не удалось записать игроков");
 
@@ -980,10 +1007,16 @@ async function completeRoom(
 const MIN_HS_MESSAGE =
   `Минимум ${MIN_HS} хэдшота из ${ROOM_WIN_SCORE} — победа не засчитана. Отметь хэдшоты или дай ТП.`;
 
+const BODY_TP_MESSAGE = "3 тела";
+
 /**
  * +1 rounds up the room at 4 (winning +1 requires MIN_HS headshots);
  * -1 rolls the room score back (never below 0). hs=true marks the round
  * win as a headshot kill and bumps the live HS counter of that side.
+ *
+ * Правило «3 тела»: как только у стороны набирается BODY_TP_LIMIT убийств
+ * в тело (раунды без хэдшотов), комната автоматически закрывается ТП —
+ * виновник теряет комнату, противнику +1 раунд, причина «3 тела».
  */
 export async function scoreRound(
   zarubaId: string,
@@ -1012,6 +1045,26 @@ export async function scoreRound(
   const next = cur + 1;
   // Хэдшот никогда не превышает счёт: +1 очко + максимум +1 хэдшот.
   const nextHs = hs ? curHs + 1 : curHs;
+  const otherSide: ZarubaSide = side === "A" ? "B" : "A";
+
+  // АВТО-ТП «3 тела»: счётчик тел = счёт раундов - хэдшоты. Третий труп —
+  // комната закрывается сама, стримеру ничего нажимать не нужно.
+  if (!hs && next - nextHs >= BODY_TP_LIMIT) {
+    const violatorId = side === "A" ? z.roomPlayerAId : z.roomPlayerBId;
+    const otherScore = otherSide === "A" ? z.roomScoreA : z.roomScoreB;
+    const winnerScore = Math.min(ROOM_WIN_SCORE, otherScore + 1);
+    await completeRoom(
+      zarubaId,
+      otherSide,
+      winnerScore,
+      next,
+      violatorId,
+      BODY_TP_MESSAGE,
+      side === "A" ? nextHs : z.roomHsA,
+      side === "B" ? nextHs : z.roomHsB
+    );
+    return;
+  }
 
   if (side === "A") {
     if (next < ROOM_WIN_SCORE) {
@@ -1459,4 +1512,225 @@ export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]
       : null,
     rooms: z.rooms.map(roomRow),
   }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Личный виджет стримера: стабильная OBS-ссылка + конфиг на юзере.     */
+/* Настройка делается ОДИН раз: ссылка /api/widget/{token} не меняется  */
+/* от зарубы к зарубе, а состав карточек подхватывается сам.            */
+/* ------------------------------------------------------------------ */
+
+const WIDGET_IDLE_DEFAULT: WidgetIdleData = {
+  guildA: "ИМЯ ГИЛЬДИИ 1",
+  guildB: "ИМЯ ГИЛЬДИИ 2",
+  playerA: "ИГРОК 1",
+  playerB: "ИГРОК 2",
+};
+
+export { WIDGET_IDLE_DEFAULT };
+
+function cleanIdleName(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const clean = raw.trim().replace(/\s+/g, " ").slice(0, 32);
+  return clean || fallback;
+}
+
+/** Парсинг личного конфига виджета (JSON на юзере) с дефолтами. */
+export function parseUserWidgetCfg(raw: string | null): WidgetUserConfig {
+  const def = defaultWidgetUserCfg();
+  if (!raw) return def;
+  try {
+    const data = JSON.parse(raw) as Partial<WidgetUserConfig>;
+    const layout = data.keys
+      ? parseWidgetLayout(
+          JSON.stringify({
+            keys: data.keys,
+            animGlobal: data.animGlobal,
+            animPopScore: data.animPopScore,
+          }),
+        )
+      : null;
+    const idleRaw = (data.idle ?? {}) as Partial<WidgetIdleData>;
+    return {
+      accent:
+        typeof data.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(data.accent)
+          ? data.accent
+          : def.accent,
+      bg:
+        data.bg === "transparent" ||
+        (typeof data.bg === "string" && /^#[0-9A-Fa-f]{6}$/.test(data.bg))
+          ? data.bg
+          : def.bg,
+      scale: clampNum(data.scale, 0.5, 2.5, def.scale),
+      keys: layout ? layout.keys : def.keys,
+      animGlobal: layout ? layout.animGlobal : def.animGlobal,
+      animPopScore: layout ? layout.animPopScore : def.animPopScore,
+      idle: {
+        guildA: cleanIdleName(idleRaw.guildA, def.idle.guildA),
+        guildB: cleanIdleName(idleRaw.guildB, def.idle.guildB),
+        playerA: cleanIdleName(idleRaw.playerA, def.idle.playerA),
+        playerB: cleanIdleName(idleRaw.playerB, def.idle.playerB),
+      },
+    };
+  } catch {
+    return def;
+  }
+}
+
+export function defaultWidgetUserCfg(): WidgetUserConfig {
+  const keys: WidgetLayoutMap = {};
+  for (const k of WIDGET_KEYS) {
+    keys[k] = defaultLayoutItem(k);
+  }
+  return {
+    accent: "#FFDD00",
+    bg: "#000000",
+    scale: 1.25,
+    keys,
+    animGlobal: true,
+    animPopScore: true,
+    idle: { ...WIDGET_IDLE_DEFAULT },
+  };
+}
+
+/** Слить патч (стиль/раскладка/idle) в сохранённый конфиг пользователя. */
+export async function updateUserWidgetCfg(
+  userId: string,
+  patch: {
+    accent?: string;
+    bg?: string;
+    scale?: number;
+    keys?: Record<string, Partial<WidgetLayoutItem>>;
+    animGlobal?: boolean;
+    animPopScore?: boolean;
+    idle?: Partial<WidgetIdleData>;
+    reset?: boolean;
+  },
+): Promise<WidgetUserConfig> {
+  if (patch.reset) {
+    const cfg = defaultWidgetUserCfg();
+    await db.user.update({
+      where: { id: userId },
+      data: { widgetCfg: JSON.stringify(cfg) },
+    });
+    return cfg;
+  }
+
+  const current = parseUserWidgetCfg(
+    (await db.user.findUnique({ where: { id: userId }, select: { widgetCfg: true } }))
+      ?.widgetCfg ?? null,
+  );
+  const next: WidgetUserConfig = {
+    accent:
+      typeof patch.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(patch.accent)
+        ? patch.accent
+        : current.accent,
+    bg:
+      patch.bg === "transparent" ||
+      (typeof patch.bg === "string" && /^#[0-9A-Fa-f]{6}$/.test(patch.bg))
+        ? patch.bg
+        : current.bg,
+    scale: typeof patch.scale === "number" ? clampNum(patch.scale, 0.5, 2.5, current.scale) : current.scale,
+    keys: current.keys,
+    animGlobal: typeof patch.animGlobal === "boolean" ? patch.animGlobal : current.animGlobal,
+    animPopScore:
+      typeof patch.animPopScore === "boolean" ? patch.animPopScore : current.animPopScore,
+    idle: patch.idle
+      ? {
+          guildA: cleanIdleName(patch.idle.guildA ?? current.idle.guildA, WIDGET_IDLE_DEFAULT.guildA),
+          guildB: cleanIdleName(patch.idle.guildB ?? current.idle.guildB, WIDGET_IDLE_DEFAULT.guildB),
+          playerA: cleanIdleName(patch.idle.playerA ?? current.idle.playerA, WIDGET_IDLE_DEFAULT.playerA),
+          playerB: cleanIdleName(patch.idle.playerB ?? current.idle.playerB, WIDGET_IDLE_DEFAULT.playerB),
+        }
+      : current.idle,
+  };
+
+  if (patch.keys && typeof patch.keys === "object") {
+    for (const [k, item] of Object.entries(patch.keys)) {
+      if (!(WIDGET_KEYS as readonly string[]).includes(k)) continue;
+      const prev: WidgetLayoutItem = next.keys[k] ?? defaultLayoutItem(k as WidgetKey);
+      next.keys[k] = {
+        x: clampNum(item.x ?? prev.x, 0, 100, prev.x),
+        y: clampNum(item.y ?? prev.y, 0, 100, prev.y),
+        ws: clampNum(item.ws ?? prev.ws, 0.4, 3, prev.ws),
+        on: item.on ?? prev.on,
+        w: clampNum(item.w ?? prev.w ?? 0, 0, 2000, prev.w ?? 0),
+        h: clampNum(item.h ?? prev.h ?? 0, 0, 2000, prev.h ?? 0),
+        zoom: clampNum(item.zoom ?? prev.zoom ?? 1, 0.4, 3, prev.zoom ?? 1),
+        bgOpacity: clampNum(item.bgOpacity ?? prev.bgOpacity ?? 0.94, 0, 1, prev.bgOpacity ?? 0.94),
+        accent:
+          item.accent !== undefined
+            ? typeof item.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(item.accent)
+              ? item.accent
+              : ""
+            : prev.accent ?? "",
+        anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(item.anim as string)
+          ? (item.anim as WidgetAnimStyle)
+          : prev.anim ?? "default",
+        animSpeed: clampNum(item.animSpeed ?? prev.animSpeed, 150, 3000, prev.animSpeed ?? 600),
+        fields:
+          PLAYER_KEYS.includes(k) && item.fields !== undefined
+            ? parseFields(item.fields)
+            : prev.fields,
+      };
+    }
+  }
+
+  await db.user.update({
+    where: { id: userId },
+    data: { widgetCfg: JSON.stringify(next) },
+  });
+  return next;
+}
+
+/** Токен стабильной OBS-ссылки: создаётся один раз и живёт вечно. */
+export async function getOrCreateWidgetToken(userId: string): Promise<string> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { widgetToken: true },
+  });
+  if (user?.widgetToken) return user.widgetToken;
+  const token = crypto.randomBytes(18).toString("base64url");
+  try {
+    await db.user.update({ where: { id: userId }, data: { widgetToken: token } });
+    return token;
+  } catch {
+    // Race on unique token — another request already wrote one.
+    const again = await db.user.findUnique({
+      where: { id: userId },
+      select: { widgetToken: true },
+    });
+    if (again?.widgetToken) return again.widgetToken;
+    throw new Error("Не удалось создать ссылку виджета");
+  }
+}
+
+/** Активная (live) заруба пользователя: созданная им или привязанная стримом. */
+export async function findActiveZarubaForUser(userId: string) {
+  return db.zaruba.findFirst({
+    where: { status: "live", OR: [{ createdById: userId }, { streamerId: userId }] },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, status: true },
+  });
+}
+
+/** Конфиг + токен + активная заруба для панели «Виджет для OBS». */
+export async function getWidgetConfigState(user: SessionUser): Promise<{
+  config: WidgetUserConfig;
+  token: string;
+  zarubaId: string | null;
+  zarubaStatus: "live" | "finished" | null;
+}> {
+  const token = await getOrCreateWidgetToken(user.id);
+  const active = await findActiveZarubaForUser(user.id);
+  const cfg = parseUserWidgetCfg(
+    (await db.user.findUnique({ where: { id: user.id }, select: { widgetCfg: true } }))
+      ?.widgetCfg ?? null,
+  );
+  return {
+    config: cfg,
+    token,
+    zarubaId: active?.id ?? null,
+    zarubaStatus: active ? "live" : null,
+  };
 }

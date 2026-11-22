@@ -36,6 +36,7 @@ export async function GET() {
         liveVideoId: s.liveVideoId,
         contactType: (s.contactType as StreamerCard['contactType']) ?? null,
         contactValue: s.contactValue,
+        effect: s.effect,
       }
     })
     .sort((a, b) => {

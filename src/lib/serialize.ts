@@ -26,6 +26,7 @@ export interface UserLike {
   platform?: string | null
   hasAvatar?: boolean
   avatarUpdatedAt?: Date | null
+  bannerUrl?: string | null
   guild?: { id: string; name: string } | null
 }
 
@@ -49,5 +50,6 @@ export function toPublicUser(user: UserLike, rankMap: Map<string, number>): Publ
     platform: user.platform ?? null,
     hasAvatar: user.hasAvatar ?? false,
     avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
+    bannerUrl: user.bannerUrl ?? null,
   }
 }

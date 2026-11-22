@@ -16,6 +16,7 @@ import { useInvalidateAll, useLogout, useSetAvatar, useToastError } from "@/hook
 import { fileToAvatarDataUrl } from "@/lib/avatar-client";
 import { getLevelProgress } from "@/lib/elo";
 import type { PublicUser } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/store/ui-store";
 
 /**
@@ -66,7 +67,14 @@ export function PlayerCard({ user, editable = false }: { user: PublicUser; edita
     >
       <div aria-hidden="true" className="h-0.5 w-full bg-brand" />
 
-      <div className="p-4 md:p-5">
+      {user.bannerUrl ? (
+        <div aria-hidden="true" className="relative h-24 w-full overflow-hidden sm:h-28">
+          <img src={user.bannerUrl} alt="" className="h-full w-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-card" />
+        </div>
+      ) : null}
+
+      <div className={cn("p-4 md:p-5", user.bannerUrl && "pt-3")}>
         {/* Header */}
         <div className="flex items-center gap-4">
           <div className="relative shrink-0">

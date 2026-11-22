@@ -1,0 +1,1194 @@
+     1→import { NextRequest, NextResponse } from 'next/server'
+     2→import { requireStaff } from '@/lib/auth'
+     3→import { getZarubaState, updateWidgetLayout, updateWidgetStyle, zarubaAccess } from '@/lib/zaruba'
+     4→import type { WidgetLayoutItem } from '@/lib/types'
+     5→
+     6→export const dynamic = 'force-dynamic'
+     7→
+     8→/**
+     9→ * Update widget styling and layout (owner or admin).
+    10→ * Раскладка (позиции/масштаб/видимость карточек) хранится на сервере:
+    11→ * стример двигает карточки в предпросмотре — OBS подхватывает за секунду.
+    12→ */
+    13→export async function PATCH(
+    14→  req: NextRequest,
+    15→  { params }: { params: Promise<{ id: string }> },
+    16→) {
+    17→  const staff = await requireStaff()
+    18→  if (!staff) {
+    19→    return NextResponse.json({ error: 'Доступ запрещён' }, { status: 403 })
+    20→  }
+    21→  const { id } = await params
+    22→
+    23→  const access = await zarubaAccess(id, staff)
+    24→  if (!access.ok) {
+    25→    return NextResponse.json({ error: access.message }, { status: access.status })
+    26→  }
+    27→
+    28→  let body: {
+    29→    accent?: string
+    30→    bg?: string
+    31→    scale?: number
+    32→    layout?: {
+    33→      keys?: Record<string, Partial<WidgetLayoutItem>>
+    34→      animGlobal?: boolean
+    35→      animPopScore?: boolean
+    36→    }
+    37→    layoutReset?: boolean
+    38→  }
+    39→  try {
+    40→    body = await req.json()
+    41→  } catch {
+    42→    return NextResponse.json({ error: 'Неверный формат запроса' }, { status: 400 })
+    43→  }
+    44→
+    45→  try {
+    46→    await updateWidgetStyle(id, {
+    47→      accent: body.accent,
+    48→      bg: body.bg,
+    49→      scale: typeof body.scale === 'number' ? body.scale : undefined,
+    50→    })
+    51→    if (body.layoutReset) {
+    52→      await updateWidgetLayout(id, { reset: true })
+    53→    } else if (body.layout) {
+    54→      await updateWidgetLayout(id, {
+    55→        keys: body.layout.keys,
+    56→        animGlobal: typeof body.layout.animGlobal === 'boolean' ? body.layout.animGlobal : undefined,
+    57→        animPopScore:
+    58→          typeof body.layout.animPopScore === 'boolean' ? body.layout.animPopScore : undefined,
+    59→      })
+    60→    }
+    61→  } catch (error) {
+    62→    console.error('[widget PATCH]', error)
+    63→    return NextResponse.json({ error: 'Не удалось сохранить настройки виджета' }, { status: 400 })
+    64→  }
+    65→  return NextResponse.json({ ok: true })
+    66→}
+    67→
+    68→/* ------------------------------------------------------------------ */
+    69→/* OBS widget: self-contained HTML page polling the state endpoint.    */
+    70→/*                                                                     */
+    71→/* The overlay is composed of SEPARATE widgets, each absolutely        */
+    72→/* positioned on a transparent stage:                                  */
+    73→/*   guildA / guildB — guild name cards                                */
+    74→/*   score           — guild score counter (optional)                  */
+    75→/*   playerA/playerB — detailed player cards (independent)             */
+    76→/*   rounds          — room rounds counter (optional)                  */
+    77→/*   anim            — ПОБЕДА! overlays (optional)                     */
+    78→/*                                                                     */
+    79→/* Sizing (OBS sharpness fix): FIXED PIXELS. The canvas is real CSS    */
+    80→/* px (html font-size 16px, no vw/rem scaling), every card has an      */
+    81→/* explicit px box (w/h from config) and user scaling uses CSS zoom    */
+    82→/* on the card body — Chromium re-rasterizes text at the zoomed size,  */
+    83→/* so it stays SHARP at any scale (transform:scale would blur).        */
+    84→/* Set the OBS browser source to exactly WxH (see the site panel or    */
+    85→/* the ?only page title) and the card renders 1:1 with no stretching.  */
+    86→/*                                                                     */
+    87→/* Layout (positions / px box / zoom / bg opacity / accent / anim /    */
+    88→/* visibility) lives ON THE SERVER: drag a card in the site preview    */
+    89→/* (?edit=1) and OBS picks the same layout up within a second.         */
+    90→/* URL params: ?only=key1,key2 (single-source mode: the page pins the  */
+    91→/* card at 0,0 and sizes it exactly WxH), ?hide=key, ?scale=N (global  */
+    92→/* zoom multiplier override), ?edit=1 (editor).                        */
+    93→/* ------------------------------------------------------------------ */
+    94→
+    95→const WIDGET_CSS = `
+    96→  :root {
+    97→    --accent: #FFDD00;
+    98→    --accent-soft: rgba(255,221,0,.14);
+    99→    --accent-mid: rgba(255,221,0,.45);
+   100→    --cardbg: rgba(8,10,12,.94);
+   101→    --line: rgba(255,255,255,.18);
+   102→    --muted: #9BA2AC;
+   103→    --bright: #E8EAEE;
+   104→    --anim-dur: 600ms;
+   105→    --pop-dur: 360ms;
+   106→    --font-display: 'Russo One', 'Chakra Petch', 'Segoe UI', sans-serif;
+   107→  }
+   108→  * { margin: 0; padding: 0; box-sizing: border-box; }
+   109→  /* FIXED-PIXEL base: no vw/rem scaling — an OBS source sized exactly
+   110→     WxH renders 1:1 (sharp). Scaling is done with CSS zoom, which
+   111→     re-rasterizes text instead of stretching pixels. */
+   112→  html { font-size: 16px; }
+   113→  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+   114→  body {
+   115→    font-family: 'Roboto Condensed', 'Chakra Petch', 'Segoe UI', sans-serif;
+   116→    color: #F5F6F8;
+   117→    user-select: none; -webkit-user-select: none;
+   118→    -webkit-font-smoothing: antialiased;
+   119→    text-rendering: optimizeLegibility;
+   120→    cursor: default;
+   121→  }
+   122→  body.edit { cursor: move; }
+   123→  #stage { position: fixed; inset: 0; }
+   124→
+   125→  /* ----- widget box: dark translucent card, readable over gameplay -----
+   126→     Outer .wg keeps the position + px box (w * zoom); the inner .wg-in
+   127→     carries CSS zoom, so all content is re-rasterized at full size. */
+   128→  .wg {
+   129→    position: absolute; z-index: 1;
+   130→    font-size: calc(16px * var(--ws, 1));
+   131→    border: 1px solid var(--line);
+   132→    border-top: .15em solid var(--accent);
+   133→    background: var(--cardbg);
+   134→    box-shadow: 0 .55em 1.7em rgba(0,0,0,.55);
+   135→  }
+   136→  body.edit .wg.dragging { cursor: grabbing; }
+   137→  .wg-in, .wg-in > * { width: 100%; }
+   138→
+   139→  /* per-widget animation config (classes set from the stored layout) */
+   140→  .wg.rebuilt .wg-in { animation: wgIn var(--anim-dur, 600ms) ease-out; }
+   141→  .wg.rebuilt.anim-slide .wg-in { animation: wgIn var(--anim-dur, 600ms) ease-out; }
+   142→  .wg.rebuilt.anim-pop .wg-in { animation: popIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25); }
+   143→  .wg.rebuilt.anim-fade .wg-in { animation: fadeIn var(--anim-dur, 600ms) ease-out; }
+   144→  .wg.rebuilt.anim-flash { animation: flashCard var(--anim-dur, 600ms) ease-out; }
+   145→  .pcard.winflash { animation: flashCard var(--anim-dur, 600ms) ease-out; }
+   146→  .wg.anim-none, .wg.anim-none *, #wg-anim.anim-none, #wg-anim.anim-none *,
+   147→  body.no-anim, body.no-anim * { animation: none !important; }
+   148→  @keyframes wgIn {
+   149→    from { opacity: 0; transform: translateY(.5em); }
+   150→    to { opacity: 1; transform: none; }
+   151→  }
+   152→  @keyframes flashCard {
+   153→    0% { filter: brightness(2.1); }
+   154→    100% { filter: brightness(1); }
+   155→  }
+   156→
+   157→  /* corner resize handle: exists only in the editor (?edit=1), never in OBS */
+   158→  .rsz {
+   159→    position: absolute; right: 0; bottom: 0; z-index: 3;
+   160→    width: 1.7em; height: 1.7em;
+   161→    cursor: nwse-resize; touch-action: none;
+   162→    background: linear-gradient(135deg, transparent 48%, var(--accent) 50%);
+   163→    opacity: .5;
+   164→  }
+   165→  .rsz:hover { opacity: 1; }
+   166→  body:not(.edit) .rsz { display: none !important; }
+   167→
+   168→  /* default composition for 1920x1080 (percent anchors; px boxes come
+   169→     from the default config via JS — this CSS is the pre-script fallback) */
+   170→  #wg-guildA  { left: 2.5%;  top: 4.6%; }
+   171→  #wg-score   { left: 40.8%; top: 4.6%; }
+   172→  #wg-guildB  { left: 66.7%; top: 4.6%; }
+   173→  #wg-playerA { left: 2.5%;  top: 17.4%; }
+   174→  #wg-rounds  { left: 43.3%; top: 18.3%; }
+   175→  #wg-playerB { left: 58.2%; top: 17.4%; }
+   176→
+   177→  /* change pop for numbers */
+   178→  .pop { animation: popIn var(--pop-dur, 360ms) cubic-bezier(.2,.85,.3,1.25); }
+   179→  .pop-fade { animation: fadeIn var(--anim-dur, 600ms) ease-out; }
+   180→  .pop-flash { animation: flashTxt var(--anim-dur, 600ms) ease-out; }
+   181→  @keyframes popIn {
+   182→    0% { transform: scale(1); }
+   183→    40% { transform: scale(1.28); }
+   184→    100% { transform: scale(1); }
+   185→  }
+   186→  @keyframes fadeIn {
+   187→    from { opacity: 0; }
+   188→    to { opacity: 1; }
+   189→  }
+   190→  @keyframes flashTxt {
+   191→    0% { color: var(--accent); text-shadow: 0 0 .6em var(--accent-mid); }
+   192→    100% { filter: none; }
+   193→  }
+   194→
+   195→  /* ----- guild card ----- */
+   196→  .gcard { padding: .75em .95em .8em; position: relative; overflow: hidden; }
+   197→  .gname {
+   198→    font-family: var(--font-display);
+   199→    font-size: 1.5em; font-weight: 400; letter-spacing: .05em; text-transform: uppercase;
+   200→    text-shadow: 0 1px 2px rgba(0,0,0,.7);
+   201→    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   202→  }
+   203→  .gstats {
+   204→    margin-top: .32em; font-size: .85em; letter-spacing: .03em; color: var(--muted);
+   205→    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   206→  }
+   207→  .gstats b { color: var(--bright); font-weight: 600; }
+   208→  .gstats.dim { margin-top: .2em; color: #6A7078; font-size: .75em; }
+   209→
+   210→  /* final zaruba: winner glows gold, loser goes gray with a red strike */
+   211→  .gcard.winner {
+   212→    border-color: #FFD700;
+   213→    background:
+   214→      linear-gradient(135deg, rgba(255,215,0,.20) 0%, rgba(255,215,0,.06) 46%, rgba(255,150,0,.14) 100%),
+   215→      var(--cardbg);
+   216→    animation: goldPulse 1.9s ease-in-out infinite;
+   217→  }
+   218→  .gcard.winner .gname { color: #FFD700; text-shadow: 0 0 .9em rgba(255,215,0,.45); }
+   219→  .gcard.loser { border-color: rgba(255,255,255,.08); }
+   220→  .gcard.loser .gname, .gcard.loser .gstats { filter: grayscale(1); }
+   221→  .gcard.loser .gname { color: #8E939B; text-shadow: none; }
+   222→  .gcard.loser .gstats, .gcard.loser .gstats b { color: #6A7078; }
+   223→  .gcard.loser::after {
+   224→    content: ""; position: absolute; left: -6%; top: 50%;
+   225→    width: 112%; height: .22em;
+   226→    background: #FF2E3E;
+   227→    box-shadow: 0 0 .65em rgba(255,46,62,.85), 0 0 .2em rgba(255,46,62,.9);
+   228→    transform: rotate(-8deg);
+   229→  }
+   230→  @keyframes goldPulse {
+   231→    0%, 100% { box-shadow: 0 0 .65em rgba(255,215,0,.30), 0 0 1.4em rgba(255,180,0,.12), inset 0 0 1em rgba(255,215,0,.10); }
+   232→    50% { box-shadow: 0 0 1.5em rgba(255,215,0,.70), 0 0 3em rgba(255,160,0,.30), inset 0 0 1.5em rgba(255,215,0,.18); }
+   233→  }
+   234→
+   235→  /* ----- score card (guild counter) ----- */
+   236→  .scorecard { padding: .75em .9em .7em; text-align: center; }
+   237→  .srow { display: flex; align-items: center; justify-content: center; gap: .7em; }
+   238→  .srow .num {
+   239→    flex: 1; font-family: var(--font-display); font-size: 2.7em; font-weight: 400; line-height: 1;
+   240→    font-variant-numeric: tabular-nums;
+   241→    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16);
+   242→    padding: .3em 0 .35em;
+   243→  }
+   244→  .srow .sep { color: var(--accent); font-size: 2.1em; }
+   245→  .num-gold {
+   246→    color: #FFD700; border-color: rgba(255,215,0,.6) !important;
+   247→    background: rgba(255,215,0,.10) !important;
+   248→    text-shadow: 0 0 1em rgba(255,215,0,.55);
+   249→  }
+   250→  .num-dim { color: #7A808A; background: rgba(255,255,255,.03) !important; text-shadow: none; }
+   251→  .slab { margin-top: .5em; font-size: .75em; letter-spacing: .16em; color: var(--muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+   252→
+   253→  /* ----- rounds card (room counter) ----- */
+   254→  .roundscard { padding: .65em .65em .55em; text-align: center; background: var(--accent-soft); }
+   255→  .roundscard .srow .num {
+   256→    flex: 1; font-family: var(--font-display); font-size: 1.9em; font-weight: 400; line-height: 1;
+   257→    font-variant-numeric: tabular-nums;
+   258→    background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.14);
+   259→    padding: .22em 0 .26em;
+   260→  }
+   261→  .roundscard .srow .sep { color: var(--accent); font-size: 1.4em; }
+   262→  .roundscard .slab { margin-top: .45em; font-size: .68em; letter-spacing: .22em; color: var(--accent); }
+   263→
+   264→  /* ----- player card ----- */
+   265→  .pcard { position: relative; display: flex; align-items: center; gap: .85em; padding: .75em .95em; }
+   266→  .pcard.empty {
+   267→    justify-content: center; color: #6A7078; font-size: .95em;
+   268→    letter-spacing: .14em; text-transform: uppercase; padding: 1.7em .95em;
+   269→  }
+   270→  .ava {
+   271→    width: 3.8em; height: 3.8em; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+   272→    border: 1px solid rgba(255,255,255,.2); background: #2A2E34;
+   273→  }
+   274→  .ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+   275→  .pmain { min-width: 0; flex: 1; }
+   276→  .prow { display: flex; align-items: baseline; gap: .5em; min-width: 0; }
+   277→  .nick {
+   278→    font-family: var(--font-display);
+   279→    font-size: 1.3em; font-weight: 400; letter-spacing: .04em; text-transform: uppercase;
+   280→    text-shadow: 0 1px 2px rgba(0,0,0,.7);
+   281→    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   282→  }
+   283→  .psub {
+   284→    margin-top: .14em; font-size: .8em; color: var(--muted); letter-spacing: .05em;
+   285→    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   286→    min-height: 1em;
+   287→  }
+   288→  .pgrid { display: flex; gap: .5em; margin-top: .5em; }
+   289→  .pstat {
+   290→    min-width: 3.4em; padding: .24em .55em .32em; text-align: center;
+   291→    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+   292→  }
+   293→  .pstat .pv { display: block; font-size: 1.1em; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+   294→  .pstat .pl { display: block; font-size: .62em; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-top: .12em; }
+   295→  .pstat.hot { border-color: rgba(255,180,60,.55); background: rgba(255,160,40,.12); }
+   296→  .pstat.hot .pv { color: #FFB24A; }
+   297→  .pright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
+   298→  .elo { text-align: center; padding: .32em .65em .38em; border: 1px solid var(--accent); background: var(--accent-soft); min-width: 4.4em; }
+   299→  .elo .ev {
+   300→    display: block; font-family: var(--font-display); font-size: 1.3em; font-weight: 400;
+   301→    line-height: 1.05; font-variant-numeric: tabular-nums;
+   302→  }
+   303→  .elo .el { display: block; font-size: .6em; letter-spacing: .22em; color: var(--accent); margin-top: .06em; }
+   304→  .sparkwrap { width: 4.6em; height: 1.8em; opacity: .9; }
+   305→  .sparkwrap svg { width: 100%; height: 100%; display: block; }
+   306→
+   307→  /* room finished: winner card gold, loser card grayed out */
+   308→  .pcard.roomwin {
+   309→    border-color: rgba(255,215,0,.65);
+   310→    box-shadow: 0 0 1.2em rgba(255,215,0,.28), inset 0 0 1.4em rgba(255,215,0,.08);
+   311→  }
+   312→  .pcard.roomwin .nick { color: #FFD700; text-shadow: 0 0 1em rgba(255,215,0,.45); }
+   313→  .pcard.roomlose .nick, .pcard.roomlose .psub, .pcard.roomlose .pgrid,
+   314→  .pcard.roomlose .ava, .pcard.roomlose .elo, .pcard.roomlose .sparkwrap {
+   315→    filter: grayscale(1); opacity: .5;
+   316→  }
+   317→  .ribbon {
+   318→    position: absolute; top: 0; right: 0; z-index: 2;
+   319→    font-family: var(--font-display);
+   320→    font-size: .65em; font-weight: 400; letter-spacing: .18em; text-transform: uppercase;
+   321→    padding: .26em .6em .28em; background: #FFD700; color: #141414;
+   322→  }
+   323→
+   324→  /* ----- overlays (ПОБЕДА! per room / final) ----- */
+   325→  #wg-anim {
+   326→    position: fixed; inset: 0; width: auto; z-index: 30;
+   327→    font-size: calc(16px * var(--ws, 1));
+   328→    border: none; background: transparent; box-shadow: none;
+   329→    pointer-events: none;
+   330→  }
+   331→  .booyah {
+   332→    position: absolute; inset: 0; display: none;
+   333→    flex-direction: column; align-items: center; justify-content: center; gap: .5em;
+   334→    background: radial-gradient(ellipse at center, rgba(10,10,12,.45) 0%, rgba(0,0,0,.88) 100%);
+   335→  }
+   336→  .booyah.show { display: flex; }
+   337→  .boo-text {
+   338→    font-family: var(--font-display);
+   339→    font-size: 4.6em; font-weight: 400; font-style: normal; letter-spacing: .06em;
+   340→    background: linear-gradient(180deg, #FFF3B0 0%, var(--accent) 55%, #FF8A00 100%);
+   341→    -webkit-background-clip: text; background-clip: text; color: transparent;
+   342→    text-shadow: 0 0 2.1em var(--accent-mid);
+   343→    animation: booIn var(--anim-dur, 600ms) cubic-bezier(.16, 1.2, .3, 1) both;
+   344→  }
+   345→  .boo-winner {
+   346→    font-family: var(--font-display);
+   347→    font-size: 1.5em; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; color: #22DD55;
+   348→    text-shadow: 0 0 1.1em rgba(34,221,85,.5);
+   349→    animation: fadeUp var(--anim-dur, 600ms) .22s ease-out both;
+   350→  }
+   351→  .boo-tp {
+   352→    font-size: .85em; letter-spacing: .06em; color: #FFDD00;
+   353→    animation: fadeUp var(--anim-dur, 600ms) .32s ease-out both;
+   354→  }
+   355→  @keyframes booIn {
+   356→    0% { transform: scale(2.4) rotate(-6deg); opacity: 0; }
+   357→    60% { transform: scale(.94) rotate(1deg); opacity: 1; }
+   358→    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+   359→  }
+   360→  @keyframes fadeUp {
+   361→    from { transform: translateY(.65em); opacity: 0; }
+   362→    to { transform: translateY(0); opacity: 1; }
+   363→  }
+   364→
+   365→  .dominating {
+   366→    position: absolute; inset: 0; display: none;
+   367→    flex-direction: column; align-items: center; justify-content: center; gap: .75em;
+   368→    background: radial-gradient(ellipse at center, rgba(10,10,12,.94) 0%, rgba(0,0,0,.985) 100%);
+   369→  }
+   370→  .dominating.show { display: flex; }
+   371→  .dom-text {
+   372→    font-family: var(--font-display);
+   373→    font-size: 6em; font-weight: 400; font-style: normal; letter-spacing: .04em; line-height: 1;
+   374→    background: linear-gradient(180deg, #FFF6C2 0%, #FFD700 40%, #FF7A1A 72%, #E01B1B 100%);
+   375→    -webkit-background-clip: text; background-clip: text; color: transparent;
+   376→    text-shadow: 0 0 2.5em rgba(255,190,0,.55), 0 0 5.6em rgba(255,70,0,.32);
+   377→    animation: domIn var(--anim-dur, 600ms) cubic-bezier(.17,.9,.28,1.04) both,
+   378→      domShake calc(var(--anim-dur, 600ms) * .75) .74s ease-out both;
+   379→  }
+   380→  .dom-guild {
+   381→    font-family: var(--font-display);
+   382→    font-size: 2.3em; font-weight: 400; letter-spacing: .12em; text-transform: uppercase;
+   383→    color: #FFD700; text-shadow: 0 0 1.5em rgba(255,215,0,.55);
+   384→    animation: fadeUp var(--anim-dur, 600ms) .5s ease-out both;
+   385→  }
+   386→  .dom-score {
+   387→    font-size: 1.3em; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #C9CED6;
+   388→    animation: fadeUp var(--anim-dur, 600ms) .64s ease-out both;
+   389→  }
+   390→  .dom-score b { color: #FFD700; font-weight: 700; }
+   391→  @keyframes domIn {
+   392→    0% { transform: scale(2.6) rotate(-7deg); opacity: 0; filter: blur(1em); }
+   393→    55% { transform: scale(.95) rotate(1.6deg); opacity: 1; filter: blur(0); }
+   394→    74% { transform: scale(1.05) rotate(-.6deg); }
+   395→    100% { transform: scale(1) rotate(0deg); filter: blur(0); }
+   396→  }
+   397→  @keyframes domShake {
+   398→    0%, 100% { transform: translate(0, 0); }
+   399→    22% { transform: translate(-.45em, .2em); }
+   400→    44% { transform: translate(.4em, -.2em); }
+   401→    66% { transform: translate(-.25em, .12em); }
+   402→    84% { transform: translate(.2em, -.06em); }
+   403→  }
+   404→
+   405→  /* ----- editor panel (?edit=1 only; invisible in OBS by CSS) ----- */
+   406→  #panel {
+   407→    position: fixed; top: 12px; right: 12px; z-index: 60; width: 250px;
+   408→    background: rgba(10,11,14,.97); border: 1px solid rgba(255,255,255,.2);
+   409→    padding: 12px 14px; box-shadow: 0 12px 34px rgba(0,0,0,.6);
+   410→    font: 13px/1.4 'Roboto Condensed', sans-serif; color: #E8EAEE;
+   411→  }
+   412→  #panel[hidden] { display: none; }
+   413→  body:not(.edit) #panel { display: none !important; }
+   414→  #panel .ptitle {
+   415→    font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase;
+   416→    color: var(--accent); margin-bottom: 8px;
+   417→  }
+   418→  #panel .prow { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; color: #E8EAEE; }
+   419→  #panel .prow input { accent-color: var(--accent); width: 14px; height: 14px; flex-shrink: 0; }
+   420→  #panel #posReset {
+   421→    margin-top: 8px; width: 100%; background: transparent;
+   422→    border: 1px solid rgba(255,255,255,.2); color: #E8EAEE;
+   423→    font: inherit; font-size: 11px; padding: 6px; cursor: pointer;
+   424→    letter-spacing: .08em; text-transform: uppercase;
+   425→  }
+   426→  #panel #posReset:hover { border-color: var(--accent); color: var(--accent); }
+   427→  #panel .phint { margin-top: 8px; font-size: 10px; line-height: 1.55; color: #8A9098; }
+   428→`
+   429→
+   430→function widgetHtml(id: string, bootJson: string): string {
+   431→  return `<!DOCTYPE html>
+   432→<html lang="ru">
+   433→<head>
+   434→<meta charset="UTF-8">
+   435→<meta name="viewport" content="width=device-width, initial-scale=1">
+   436→<title>FFCL Виджет зарубы</title>
+   437→<link rel="preconnect" href="https://fonts.googleapis.com">
+   438→<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Roboto+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+   439→<style>${WIDGET_CSS}</style>
+   440→</head>
+   441→<body>
+   442→<div id="stage">
+   443→  <div class="wg" id="wg-guildA" data-w="guildA"><div class="wg-in">
+   444→    <div class="gcard" id="guildA-card">
+   445→      <div class="gname" id="guildA-name">—</div>
+   446→      <div class="gstats" id="guildA-l1">—</div>
+   447→      <div class="gstats dim" id="guildA-l2">—</div>
+   448→    </div>
+   449→  </div><div class="rsz" title="Размер карточки"></div></div>
+   450→
+   451→  <div class="wg" id="wg-score" data-w="score"><div class="wg-in">
+   452→    <div class="scorecard">
+   453→      <div class="srow">
+   454→        <span class="num" id="score-a">0</span>
+   455→        <span class="sep">:</span>
+   456→        <span class="num" id="score-b">0</span>
+   457→      </div>
+   458→      <div class="slab" id="score-lab">ЗАГРУЗКА…</div>
+   459→    </div>
+   460→  </div><div class="rsz" title="Размер карточки"></div></div>
+   461→
+   462→  <div class="wg" id="wg-guildB" data-w="guildB"><div class="wg-in">
+   463→    <div class="gcard" id="guildB-card">
+   464→      <div class="gname" id="guildB-name">—</div>
+   465→      <div class="gstats" id="guildB-l1">—</div>
+   466→      <div class="gstats dim" id="guildB-l2">—</div>
+   467→    </div>
+   468→  </div><div class="rsz" title="Размер карточки"></div></div>
+   469→
+   470→  <div class="wg" id="wg-playerA" data-w="playerA"><div class="wg-in" id="playerA-holder"></div><div class="rsz" title="Размер карточки"></div></div>
+   471→
+   472→  <div class="wg" id="wg-rounds" data-w="rounds"><div class="wg-in">
+   473→    <div class="roundscard">
+   474→      <div class="srow">
+   475→        <span class="num" id="rounds-a">0</span>
+   476→        <span class="sep">:</span>
+   477→        <span class="num" id="rounds-b">0</span>
+   478→      </div>
+   479→      <div class="slab">РАУНДЫ</div>
+   480→    </div>
+   481→  </div><div class="rsz" title="Размер карточки"></div></div>
+   482→
+   483→  <div class="wg" id="wg-playerB" data-w="playerB"><div class="wg-in" id="playerB-holder"></div><div class="rsz" title="Размер карточки"></div></div>
+   484→
+   485→  <div id="wg-anim" data-w="anim">
+   486→    <div class="booyah" id="booyah">
+   487→      <div class="boo-text">ПОБЕДА!</div>
+   488→      <div class="boo-winner" id="booWinner"></div>
+   489→      <div class="boo-tp" id="booTp"></div>
+   490→    </div>
+   491→    <div class="dominating" id="dominating">
+   492→      <div class="dom-text">ПОБЕДА!</div>
+   493→      <div class="dom-guild" id="domGuild"></div>
+   494→      <div class="dom-score" id="domScore"></div>
+   495→    </div>
+   496→  </div>
+   497→</div>
+   498→
+   499→<div id="panel" hidden>
+   500→  <div class="ptitle">Редактор виджета</div>
+   501→  <label class="prow"><input type="checkbox" data-vis="guildA"><span>Гильдия 1</span></label>
+   502→  <label class="prow"><input type="checkbox" data-vis="guildB"><span>Гильдия 2</span></label>
+   503→  <label class="prow"><input type="checkbox" data-vis="score"><span>Счёт гильдий</span></label>
+   504→  <label class="prow"><input type="checkbox" data-vis="playerA"><span>Игрок 1</span></label>
+   505→  <label class="prow"><input type="checkbox" data-vis="playerB"><span>Игрок 2</span></label>
+   506→  <label class="prow"><input type="checkbox" data-vis="rounds"><span>Счёт раундов</span></label>
+   507→  <label class="prow"><input type="checkbox" data-vis="anim"><span>Анимации победы</span></label>
+   508→  <button id="posReset" type="button">Сбросить раскладку</button>
+   509→  <div class="phint">Тяни карточку мышью — позиция сохранится на сервере и подхватится в OBS. Уголок карточки — размер (текст растёт вместе с рамкой и остаётся чётким). Тонкая настройка каждой карточки (зум, фон, акцент, анимации) — в панели «Виджет для OBS» на сайте. P — панель, R — сброс. Отдельный источник OBS: ?only=playerA — задай размер источника ровно WxH (показывается в заголовке вкладки).</div>
+   510→</div>
+   511→
+   512→<script>
+   513→  var ID = ${JSON.stringify(id)};
+   514→  var BOOT = ${bootJson};
+   515→  var ROOM_WIN = 4;
+   516→  var KEYS = ["guildA","guildB","score","playerA","playerB","rounds","anim"];
+   517→
+   518→  var params = new URLSearchParams(location.search);
+   519→  var onlyParam = params.get("only");
+   520→  var hideParam = params.get("hide");
+   521→  var onlyList = onlyParam ? onlyParam.split(",") : null;
+   522→  var hideList = hideParam ? hideParam.split(",") : null;
+   523→  var ONLY = !!(onlyList && onlyList.length);
+   524→  var EDIT = params.get("edit") === "1";
+   525→  if (EDIT) document.body.classList.add("edit");
+   526→
+   527→  /* Default composition for 1920x1080: percent anchors + fixed px card
+   528→     boxes (at zoom 1). The OBS source sized exactly WxH renders 1:1. */
+   529→  var DEF_BG = 0.94;
+   530→  var DEF = {
+   531→    guildA:  { x: 2.5,  y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
+   532→    guildB:  { x: 66.7, y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
+   533→    score:   { x: 40.8, y: 4.6,  ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
+   534→    playerA: { x: 2.5,  y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
+   535→    playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
+   536→    rounds:  { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 },
+   537→    anim:    { x: 0,    y: 0,    ws: 1, on: true, w: 0,   h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", anim: "default", animSpeed: 600 }
+   538→  };
+   539→  var ANIM_TYPES = ["default", "none", "pop", "slide", "fade", "flash"];
+   540→
+   541→  var srvCfg = null;      // { keys, animGlobal, animPopScore } from the server state
+   542→  var localEdits = {};    // editor changes (partial; edit mode keeps them over polls)
+   543→  var GLOBAL_ANIM = true; // master animation switch (server global config)
+   544→  var POP_SCORE = true;   // score number pop (server global config)
+   545→
+   546→  function layoutItem(k) {
+   547→    var it = DEF[k];
+   548→    var srv = srvCfg && srvCfg.keys;
+   549→    if (srv && srv[k]) it = srv[k];
+   550→    var e = localEdits[k];
+   551→    if (e) {
+   552→      it = Object.assign({}, it, e);
+   553→    }
+   554→    return it;
+   555→  }
+   556→  function visOn(k) {
+   557→    if (onlyList) return onlyList.indexOf(k) >= 0;
+   558→    if (hideList && hideList.indexOf(k) >= 0) return false;
+   559→    return layoutItem(k).on !== false;
+   560→  }
+   561→  function animType(k) {
+   562→    if (!GLOBAL_ANIM) return "none";
+   563→    var t = layoutItem(k).anim || "default";
+   564→    return ANIM_TYPES.indexOf(t) >= 0 ? t : "default";
+   565→  }
+   566→  function animEnabled(k) { return animType(k) !== "none"; }
+   567→  function fieldOn(k, f) {
+   568→    var fl = layoutItem(k).fields;
+   569→    return !fl || fl[f] !== false;
+   570→  }
+   571→  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+   572→  function r2(v) { return Math.round(v * 100) / 100; }
+   573→
+   574→  /* Effective visual zoom: per-card zoom x global scale (DB setting or
+   575→     ?scale= URL override). Applied with CSS zoom on the card body —
+   576→     Chromium re-rasterizes text, so any zoom stays perfectly sharp. */
+   577→  function effZoom(k) {
+   578→    var it = layoutItem(k);
+   579→    var z = (typeof it.zoom === "number" ? it.zoom : 1) * (scaleOverride || curScale);
+   580→    return clamp(z, 0.3, 6);
+   581→  }
+   582→
+   583→  function applyLayout() {
+   584→    document.body.classList.toggle("no-anim", !GLOBAL_ANIM);
+   585→    KEYS.forEach(function (k) {
+   586→      var el = byId("wg-" + k);
+   587→      if (!el) return;
+   588→      var it = layoutItem(k);
+   589→      if (k !== "anim") {
+   590→        el.style.left = it.x + "%";
+   591→        el.style.top = it.y + "%";
+   592→        var z = effZoom(k);
+   593→        var inn = el.querySelector(".wg-in");
+   594→        if (inn) inn.style.zoom = String(z);
+   595→        el.style.width = it.w > 0 ? Math.round(it.w * z) + "px" : "";
+   596→        el.style.height = it.h > 0 ? Math.round(it.h * z) + "px" : "";
+   597→        /* per-card background opacity (default inherits the global bg mode) */
+   598→        var transparent = curBg === "transparent";
+   599→        var op = typeof it.bgOpacity === "number" ? it.bgOpacity : DEF_BG;
+   600→        var alpha = transparent && Math.abs(op - DEF_BG) < 0.001 ? 0 : clamp(op, 0, 1);
+   601→        el.style.setProperty("--cardbg", hexA(transparent ? "#000000" : curBg, alpha));
+   602→        /* per-card accent override ('' = inherit the global accent) */
+   603→        var acc = it.accent && /^#[0-9A-Fa-f]{6}$/i.test(it.accent) ? it.accent : "";
+   604→        if (acc) {
+   605→          el.style.setProperty("--accent", acc);
+   606→          el.style.setProperty("--accent-soft", hexA(acc, 0.14));
+   607→          el.style.setProperty("--accent-mid", hexA(acc, 0.45));
+   608→        } else {
+   609→          el.style.removeProperty("--accent");
+   610→          el.style.removeProperty("--accent-soft");
+   611→          el.style.removeProperty("--accent-mid");
+   612→        }
+   613→      } else {
+   614→        /* victory overlays: zoom the fullscreen composition (sharp text) */
+   615→        var za = effZoom("anim");
+   616→        var boo = byId("booyah"), dom = byId("dominating");
+   617→        if (boo) boo.style.zoom = String(za);
+   618→        if (dom) dom.style.zoom = String(za);
+   619→      }
+   620→      /* animation type/speed for this card */
+   621→      var t = animType(k);
+   622→      for (var ti = 1; ti < ANIM_TYPES.length; ti++) {
+   623→        el.classList.toggle("anim-" + ANIM_TYPES[ti], ANIM_TYPES[ti] === t);
+   624→      }
+   625→      var dur = typeof it.animSpeed === "number" ? it.animSpeed : 600;
+   626→      el.style.setProperty("--anim-dur", dur + "ms");
+   627→      el.style.setProperty("--pop-dur", Math.round(dur * 0.6) + "ms");
+   628→      /* legacy per-card font multiplier (drag-resize of old layouts) */
+   629→      el.style.setProperty("--ws", String(it.ws || 1));
+   630→      el.style.display = visOn(k) ? "" : "none";
+   631→    });
+   632→    var cbs = document.querySelectorAll("#panel input[data-vis]");
+   633→    for (var i = 0; i < cbs.length; i++) {
+   634→      cbs[i].checked = visOn(cbs[i].getAttribute("data-vis"));
+   635→    }
+   636→    postSizes();
+   637→  }
+   638→
+   639→  /* ?only mode: pin the card at 0,0 with its exact px box, so the OBS
+   640→     browser source can be set to exactly WxH for a perfect 1:1 render.
+   641→     The measured size is also reported in the page title. */
+   642→  function applyOnlyMode() {
+   643→    var title = "";
+   644→    KEYS.forEach(function (k) {
+   645→      if (k === "anim") return;
+   646→      var el = byId("wg-" + k);
+   647→      if (!el || !visOn(k)) return;
+   648→      el.style.left = "0";
+   649→      el.style.top = "0";
+   650→      var it = layoutItem(k);
+   651→      var z = effZoom(k);
+   652→      if (it.w > 0) el.style.width = Math.round(it.w * z) + "px";
+   653→      if (it.h > 0) el.style.height = Math.round(it.h * z) + "px";
+   654→      title = Math.round(el.offsetWidth) + "x" + Math.round(el.offsetHeight);
+   655→    });
+   656→    if (title) document.title = title + " — размер источника OBS";
+   657→  }
+   658→
+   659→  /* Report the exact rendered card sizes to the site panel (postMessage)
+   660→     and keep the ?only page title up to date. rAF-throttled. */
+   661→  var sizeRaf = 0;
+   662→  function postSizes() {
+   663→    if (sizeRaf) return;
+   664→    sizeRaf = requestAnimationFrame(function () {
+   665→      sizeRaf = 0;
+   666→      if (ONLY) applyOnlyMode();
+   667→      var sizes = {};
+   668→      KEYS.forEach(function (k) {
+   669→        var el = byId("wg-" + k);
+   670→        if (!el) return;
+   671→        sizes[k] = { w: Math.round(el.offsetWidth) || 0, h: Math.round(el.offsetHeight) || 0 };
+   672→      });
+   673→      try {
+   674→        if (window.parent && window.parent !== window) {
+   675→          window.parent.postMessage({ source: "zaruba-widget", id: ID, sizes: sizes }, "*");
+   676→        }
+   677→      } catch (e) {}
+   678→    });
+   679→  }
+   680→
+   681→  function patchWidget(body) {
+   682→    try {
+   683→      fetch("/api/zaruba/" + ID + "/widget", {
+   684→        method: "PATCH",
+   685→        headers: { "Content-Type": "application/json" },
+   686→        body: JSON.stringify(body)
+   687→      }).catch(function () {});
+   688→    } catch (e) {}
+   689→  }
+   690→  function saveKey(k) {
+   691→    var el = byId("wg-" + k);
+   692→    var it = layoutItem(k);
+   693→    var keys = {};
+   694→    if (el && k !== "anim") {
+   695→      // Read the actual on-screen position (works for CSS defaults too).
+   696→      var r = stage.getBoundingClientRect();
+   697→      keys[k] = {
+   698→        x: r2(clamp(el.offsetLeft / r.width * 100, 0, 100)),
+   699→        y: r2(clamp(el.offsetTop / r.height * 100, 0, 100)),
+   700→        ws: it.ws, on: it.on, w: it.w, h: it.h, zoom: it.zoom,
+   701→        bgOpacity: it.bgOpacity, accent: it.accent, anim: it.anim, animSpeed: it.animSpeed
+   702→      };
+   703→    } else {
+   704→      keys[k] = {
+   705→        x: it.x, y: it.y, ws: it.ws, on: it.on, w: it.w, h: it.h, zoom: it.zoom,
+   706→        bgOpacity: it.bgOpacity, accent: it.accent, anim: it.anim, animSpeed: it.animSpeed
+   707→      };
+   708→    }
+   709→    patchWidget({ layout: { keys: keys } });
+   710→  }
+   711→  function resetLayout() {
+   712→    localEdits = {};
+   713→    srvCfg = null;
+   714→    GLOBAL_ANIM = true;
+   715→    POP_SCORE = true;
+   716→    lastLayoutSig = "";
+   717→    applyLayout();
+   718→    patchWidget({ layoutReset: true });
+   719→  }
+   720→
+   721→  function byId(x) { return document.getElementById(x); }
+   722→  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+   723→  function fmt(n) { return Number(n || 0).toLocaleString("ru-RU"); }
+   724→
+   725→  /* Field-level DOM updates: nothing is touched unless the value changed,
+   726→     so CSS animations (gold pulse, pops, ribbons) never restart mid-frame. */
+   727→  function setTxt(el, v) { if (el && el.__v !== v) { el.__v = v; el.textContent = v; } }
+   728→  function setHtml(el, v) { if (el && el.__v !== v) { el.__v = v; el.innerHTML = v; } }
+   729→  /* Number change animation respects the per-card anim type + speed,
+   730→     the score-pop master switch and the global animation switch. */
+   731→  function setNum(el, v, k) {
+   732→    if (el && el.__v !== v) {
+   733→      el.__v = v; el.textContent = v;
+   734→      if (!animEnabled(k)) return;
+   735→      if ((k === "score" || k === "rounds") && !POP_SCORE) return;
+   736→      var t = animType(k);
+   737→      var cls = t === "fade" ? "pop-fade" : t === "flash" ? "pop-flash" : "pop";
+   738→      el.classList.remove("pop", "pop-fade", "pop-flash");
+   739→      void el.offsetWidth;
+   740→      el.classList.add(cls);
+   741→    }
+   742→  }
+   743→
+   744→  var SILHOUETTE =
+   745→    '<svg viewBox="0 0 100 100" style="width:100%;height:100%"><circle cx="50" cy="50" r="50" fill="#2A2E34"/><circle cx="50" cy="37" r="16" fill="#5E656F"/><path d="M23 100v-11c0-15 12.1-27 27-27s27 12 27 27v11H23z" fill="#5E656F"/></svg>';
+   746→
+   747→  var curAccent = "#FFDD00";
+   748→  var curBg = "#000000";   // global card background color ("transparent" for chroma)
+   749→  var curScale = 1.25;     // global zoom multiplier (DB scale or ?scale= override)
+   750→  var scaleOverride = parseFloat(params.get("scale") || "");
+   751→  if (!scaleOverride || scaleOverride < .5 || scaleOverride > 2.5) scaleOverride = 0;
+   752→
+   753→  function sparkline(points, accent) {
+   754→    if (!points || points.length < 2) return "";
+   755→    var w = 64, h = 26, min = Math.min.apply(null, points), max = Math.max.apply(null, points);
+   756→    var span = max - min || 1;
+   757→    var step = w / (points.length - 1);
+   758→    var d = [];
+   759→    for (var i = 0; i < points.length; i++) {
+   760→      d.push((i * step).toFixed(1) + "," + (h - 2 - ((points[i] - min) / span) * (h - 4)).toFixed(1));
+   761→    }
+   762→    return '<svg viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none">' +
+   763→      '<polyline points="' + d.join(" ") + '" fill="none" stroke="' + accent + '" stroke-width="1.6" opacity=".85"/></svg>';
+   764→  }
+   765→
+   766→  function hexA(hex, a) {
+   767→    var m = /^#([0-9A-Fa-f]{6})$/.exec(hex || "");
+   768→    if (!m) return "rgba(8,10,12," + a + ")";
+   769→    var n = parseInt(m[1], 16);
+   770→    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+   771→  }
+   772→
+   773→  /* Accent of a specific card: per-card override or the global accent. */
+   774→  function widgetAccent(k) {
+   775→    var a = layoutItem(k).accent;
+   776→    return a && /^#[0-9A-Fa-f]{6}$/i.test(a) ? a : curAccent;
+   777→  }
+   778→
+   779→  var lastBg = null;
+   780→  function applyStyle(w) {
+   781→    if (!w) return;
+   782→    var acc = /^#[0-9A-Fa-f]{6}$/.test(w.accent) ? w.accent : "#FFDD00";
+   783→    curAccent = acc;
+   784→    var root = document.documentElement.style;
+   785→    root.setProperty("--accent", acc);
+   786→    root.setProperty("--accent-soft", hexA(acc, .14));
+   787→    root.setProperty("--accent-mid", hexA(acc, .45));
+   788→    // Global zoom multiplier: DB setting (site slider) or ?scale= URL override.
+   789→    var sc = scaleOverride || (typeof w.scale === "number" && w.scale >= .5 && w.scale <= 2.5 ? w.scale : 1.25);
+   790→    curScale = sc;
+   791→    if (w.bg !== lastBg) {
+   792→      lastBg = w.bg;
+   793→      curBg = w.bg === "transparent" ? "transparent" : (/^#[0-9A-Fa-f]{6}$/.test(w.bg || "") ? w.bg : "#000000");
+   794→      root.setProperty("--cardbg", curBg === "transparent" ? "rgba(0,0,0,0)" : hexA(curBg, .94));
+   795→    }
+   796→  }
+   797→
+   798→  /* ---------- dragging & resizing: editor only (?edit=1) ---------- */
+   799→  var stage = byId("stage");
+   800→  var drag = null;
+   801→
+   802→  function bindDrag(el) {
+   803→    el.addEventListener("pointerdown", function (e) {
+   804→      if (e.button !== 0 || e.target.closest(".rsz")) return;
+   805→      var k = el.getAttribute("data-w");
+   806→      if (!k || k === "anim") return;
+   807→      drag = { el: el, k: k, ox: e.clientX - el.offsetLeft, oy: e.clientY - el.offsetTop };
+   808→      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+   809→      el.classList.add("dragging");
+   810→      e.preventDefault();
+   811→    });
+   812→    el.addEventListener("pointermove", function (e) {
+   813→      if (!drag || drag.el !== el) return;
+   814→      var r = stage.getBoundingClientRect();
+   815→      var wPct = el.offsetWidth / r.width * 100;
+   816→      var hPct = el.offsetHeight / r.height * 100;
+   817→      var x = clamp((e.clientX - drag.ox) / r.width * 100, 0, 100 - wPct);
+   818→      var y = clamp((e.clientY - drag.oy) / r.height * 100, 0, 100 - hPct);
+   819→      el.style.left = x + "%";
+   820→      el.style.top = y + "%";
+   821→      localEdits[drag.k] = { x: r2(x), y: r2(y) };
+   822→    });
+   823→    function end() {
+   824→      if (!drag || drag.el !== el) return;
+   825→      drag = null;
+   826→      el.classList.remove("dragging");
+   827→      saveKey(el.getAttribute("data-w"));
+   828→    }
+   829→    el.addEventListener("pointerup", end);
+   830→    el.addEventListener("pointercancel", end);
+   831→  }
+   832→
+   833→  /* Corner handle: drag to scale the card. Font and the px box grow
+   834→     together (same em proportions, real text — stays sharp), anchored at
+   835→     the top-left corner; per-card zoom is untouched. */
+   836→  function bindResize(el) {
+   837→    var h = el.querySelector(".rsz");
+   838→    if (!h) return;
+   839→    var rz = null;
+   840→    h.addEventListener("pointerdown", function (e) {
+   841→      if (e.button !== 0) return;
+   842→      var k = el.getAttribute("data-w");
+   843→      rz = {
+   844→        k: k,
+   845→        sx: e.clientX,
+   846→        w0: el.offsetWidth,
+   847→        ws0: layoutItem(k).ws || 1,
+   848→        wIn0: layoutItem(k).w || 0
+   849→      };
+   850→      try { h.setPointerCapture(e.pointerId); } catch (err) {}
+   851→      e.preventDefault();
+   852→      e.stopPropagation();
+   853→    });
+   854→    h.addEventListener("pointermove", function (e) {
+   855→      if (!rz) return;
+   856→      var f = (rz.w0 + (e.clientX - rz.sx)) / rz.w0;
+   857→      f = clamp(f, .1, 6);
+   858→      var ws = r2(clamp(rz.ws0 * f, .4, 3));
+   859→      var ed = { ws: ws };
+   860→      if (rz.wIn0 > 0) ed.w = clamp(Math.round(rz.wIn0 * f), 40, 2000);
+   861→      localEdits[rz.k] = Object.assign({}, localEdits[rz.k] || {}, ed);
+   862→      var it = layoutItem(rz.k);
+   863→      el.style.setProperty("--ws", String(it.ws || 1));
+   864→      var z = effZoom(rz.k);
+   865→      el.style.width = it.w > 0 ? Math.round(it.w * z) + "px" : "";
+   866→    });
+   867→    function end() {
+   868→      if (!rz) return;
+   869→      var k = rz.k;
+   870→      rz = null;
+   871→      saveKey(k);
+   872→    }
+   873→    h.addEventListener("pointerup", end);
+   874→    h.addEventListener("pointercancel", end);
+   875→  }
+   876→
+   877→  if (EDIT) {
+   878→    KEYS.forEach(function (k) {
+   879→      var el = byId("wg-" + k);
+   880→      if (el && k !== "anim") { bindDrag(el); bindResize(el); }
+   881→    });
+   882→  }
+   883→
+   884→  /* ---------- editor panel ---------- */
+   885→  var panel = byId("panel");
+   886→  var panelTimer = null;
+   887→  function flashPanel(ms) {
+   888→    panel.hidden = false;
+   889→    clearTimeout(panelTimer);
+   890→    panelTimer = setTimeout(function () { panel.hidden = true; }, ms || 4000);
+   891→  }
+   892→  if (EDIT) {
+   893→    document.addEventListener("pointermove", function () { flashPanel(); });
+   894→    document.addEventListener("keydown", function (e) {
+   895→      var k = String(e.key || "").toLowerCase();
+   896→      if (k === "p" || k === "з") {
+   897→        if (panel.hidden) flashPanel(8000); else panel.hidden = true;
+   898→      } else if (k === "r" || k === "к") {
+   899→        resetLayout();
+   900→      }
+   901→    });
+   902→    flashPanel(6000);
+   903→  }
+   904→  var panelCbs = document.querySelectorAll("#panel input[data-vis]");
+   905→  for (var ci = 0; ci < panelCbs.length; ci++) {
+   906→    panelCbs[ci].addEventListener("change", function () {
+   907→      var k = this.getAttribute("data-vis");
+   908→      localEdits[k] = { on: this.checked };
+   909→      applyLayout();
+   910→      saveKey(k);
+   911→    });
+   912→  }
+   913→  byId("posReset").addEventListener("click", resetLayout);
+   914→
+   915→  /* ---------- renderers ---------- */
+   916→  function renderScore(s) {
+   917→    var a = byId("score-a"), b = byId("score-b");
+   918→    setNum(a, String(s.scoreA), "score");
+   919→    setNum(b, String(s.scoreB), "score");
+   920→    var fin = s.status === "finished" && !!s.winnerGuildId;
+   921→    a.classList.toggle("num-gold", fin && s.winnerGuildId === s.guildA.id);
+   922→    a.classList.toggle("num-dim", fin && s.winnerGuildId !== s.guildA.id);
+   923→    b.classList.toggle("num-gold", fin && s.winnerGuildId === s.guildB.id);
+   924→    b.classList.toggle("num-dim", fin && s.winnerGuildId !== s.guildB.id);
+   925→    var f = fmt(s.format);
+   926→    setTxt(byId("score-lab"), fin
+   927→      ? "ФИНАЛ · " + f + "v" + f
+   928→      : "ЭТАП " + s.stage + " · " + f + "v" + f + " · ДО " + f);
+   929→  }
+   930→
+   931→  function renderRounds(s) {
+   932→    setNum(byId("rounds-a"), String(s.room.scoreA), "rounds");
+   933→    setNum(byId("rounds-b"), String(s.room.scoreB), "rounds");
+   934→  }
+   935→
+   936→  function renderGuild(key, g, s) {
+   937→    var fin = s.status === "finished" && !!s.winnerGuildId;
+   938→    var card = byId(key + "-card");
+   939→    setTxt(byId(key + "-name"), g.name);
+   940→    setHtml(byId(key + "-l1"),
+   941→      'WR <b>' + (g.winrate === null || g.winrate === undefined ? "—" : g.winrate + "%") + '</b>' +
+   942→      ' · ЭЛО <b>' + fmt(g.avgElo) + '</b>' +
+   943→      ' · СЕРИЯ <b>' + fmt(g.streak) + '</b>');
+   944→    setHtml(byId(key + "-l2"),
+   945→      'ЗАРУБЫ <b>' + fmt(g.zarubaWins) + '/' + fmt(g.zarubaTotal) + '</b>' +
+   946→      ' · <b>' + fmt(g.membersCount) + '</b> УЧ.');
+   947→    card.classList.toggle("winner", fin && s.winnerGuildId === g.id);
+   948→    card.classList.toggle("loser", fin && s.winnerGuildId !== g.id);
+   949→  }
+   950→
+   951→  /* Player card skeleton respects the per-widget field visibility config
+   952→     (wr/wins/losses/streak/elo/spark/rank/level; undefined = all shown). */
+   953→  function playerSkeletonFull(key) {
+   954→    var grid = "";
+   955→    if (fieldOn(key, "wr")) {
+   956→      grid += '<div class="pstat"><span class="pv" id="' + key + '-wr">—</span><span class="pl">WR</span></div>';
+   957→    }
+   958→    if (fieldOn(key, "wins")) {
+   959→      grid += '<div class="pstat"><span class="pv" id="' + key + '-wins">—</span><span class="pl">ПОБЕД</span></div>';
+   960→    }
+   961→    if (fieldOn(key, "losses")) {
+   962→      grid += '<div class="pstat"><span class="pv" id="' + key + '-losses">—</span><span class="pl">ПОРАЖ</span></div>';
+   963→    }
+   964→    if (fieldOn(key, "streak")) {
+   965→      grid += '<div class="pstat" id="' + key + '-stbox"><span class="pv" id="' + key + '-st">—</span><span class="pl">СЕРИЯ</span></div>';
+   966→    }
+   967→    var right = "";
+   968→    if (fieldOn(key, "elo")) {
+   969→      right += '<div class="elo"><span class="ev" id="' + key + '-elo">—</span><span class="el">ЭЛО</span></div>';
+   970→    }
+   971→    if (fieldOn(key, "spark")) {
+   972→      right += '<div class="sparkwrap" id="' + key + '-spark"></div>';
+   973→    }
+   974→    if (right) right = '<div class="pright">' + right + '</div>';
+   975→    return '<div class="pcard" id="' + key + '-card">' +
+   976→      '<div class="ava" id="' + key + '-ava"></div>' +
+   977→      '<div class="pmain">' +
+   978→        '<div class="prow"><span class="nick" id="' + key + '-nick">—</span></div>' +
+   979→        '<div class="psub" id="' + key + '-sub">—</div>' +
+   980→        (grid ? '<div class="pgrid">' + grid + '</div>' : "") +
+   981→      '</div>' + right +
+   982→      '<div class="ribbon" id="' + key + '-rib" style="display:none">ПОБЕДА</div>' +
+   983→      '</div>';
+   984→  }
+   985→  function playerSkeletonEmpty(key) {
+   986→    return '<div class="pcard empty" id="' + key + '-card"><div>ОЖИДАНИЕ ПАРЫ</div></div>';
+   987→  }
+   988→
+   989→  function renderPlayer(key, p, s) {
+   990→    var holder = byId(key + "-holder");
+   991→    var box = byId("wg-" + key);
+   992→    var pid = p ? p.id : "";
+   993→    // Rebuild the card when the player OR the field-visibility config changes.
+   994→    var fsig = JSON.stringify(layoutItem(key).fields || null);
+   995→    if (holder.__pid !== pid || holder.__fsig !== fsig) {
+   996→      holder.__pid = pid;
+   997→      holder.__fsig = fsig;
+   998→      holder.innerHTML = p ? playerSkeletonFull(key) : playerSkeletonEmpty(key);
+   999→      if (animEnabled(key)) {
+  1000→        box.classList.remove("rebuilt"); void box.offsetWidth; box.classList.add("rebuilt");
+  1001→      }
+  1002→    }
+  1003→    if (!p) return;
+  1004→    setTxt(byId(key + "-nick"), p.nickname);
+  1005→    if (fieldOn(key, "elo")) setNum(byId(key + "-elo"), fmt(p.elo), key);
+  1006→    if (fieldOn(key, "wr")) {
+  1007→      setTxt(byId(key + "-wr"), p.winrate === null || p.winrate === undefined ? "—" : p.winrate + "%");
+  1008→    }
+  1009→    if (fieldOn(key, "wins")) setNum(byId(key + "-wins"), fmt(p.wins), key);
+  1010→    if (fieldOn(key, "losses")) setNum(byId(key + "-losses"), fmt(p.losses), key);
+  1011→    if (fieldOn(key, "streak")) {
+  1012→      setNum(byId(key + "-st"), String(p.winStreak || 0), key);
+  1013→      var stBox = byId(key + "-stbox");
+  1014→      if (stBox) stBox.classList.toggle("hot", (p.winStreak || 0) >= 2);
+  1015→    }
+  1016→    var sub = byId(key + "-sub");
+  1017→    if (sub) {
+  1018→      var parts = [];
+  1019→      if (fieldOn(key, "rank")) {
+  1020→        var rankCol = p.rank === 1 ? "#FFD400" : p.rank === 2 ? "#F4F6F9" : p.rank === 3 ? "#FF8A1E" : "#FF2735";
+  1021→        parts.push('<span style="color:' + rankCol + '">ТОП #' + (p.rank || "—") + "</span>");
+  1022→      }
+  1023→      if (fieldOn(key, "level")) parts.push("УР. " + (p.level || 1));
+  1024→      if (fieldOn(key, "hs")) parts.push("HS " + fmt(p.headshots || 0));
+  1025→      setHtml(sub, parts.join(" · "));
+  1026→    }
+  1027→    if (fieldOn(key, "spark")) setHtml(byId(key + "-spark"), sparkline(p.eloHistory, widgetAccent(key)));
+  1028→    setHtml(byId(key + "-ava"), p.hasAvatar
+  1029→      ? '<img src="/api/players/' + esc(p.id) + '/avatar?v=' + (p.avatarVersion || 0) + '" alt="">'
+  1030→      : SILHOUETTE);
+  1031→    // Room finished: winner gold + ribbon + flash, loser grayed.
+  1032→    var roomFin = s.room.open && (s.room.scoreA >= ROOM_WIN || s.room.scoreB >= ROOM_WIN);
+  1033→    var mine = key === "playerA" ? s.room.scoreA : s.room.scoreB;
+  1034→    var card = byId(key + "-card");
+  1035→    var won = !!(roomFin && mine >= ROOM_WIN);
+  1036→    var lost = !!(roomFin && mine < ROOM_WIN);
+  1037→    card.classList.toggle("roomwin", won);
+  1038→    card.classList.toggle("roomlose", lost);
+  1039→    var rib = byId(key + "-rib");
+  1040→    if (rib) rib.style.display = won ? "block" : "none";
+  1041→    if (won && !card.__won && animEnabled(key)) {
+  1042→      card.classList.remove("winflash"); void card.offsetWidth; card.classList.add("winflash");
+  1043→    }
+  1044→    card.__won = won;
+  1045→  }
+  1046→
+  1047→  /* ---------- overlays ---------- */
+  1048→  var lastRoomKey = null;
+  1049→  var booTimer = null;
+  1050→
+  1051→  function showBooyah(winnerName, tpText) {
+  1052→    var el = byId("booyah");
+  1053→    byId("booWinner").textContent = winnerName;
+  1054→    var tp = byId("booTp");
+  1055→    tp.textContent = tpText || "";
+  1056→    tp.style.display = tpText ? "block" : "none";
+  1057→    el.classList.remove("show");
+  1058→    void el.offsetWidth;
+  1059→    el.classList.add("show");
+  1060→    clearTimeout(booTimer);
+  1061→    booTimer = setTimeout(function () { el.classList.remove("show"); }, 5200);
+  1062→  }
+  1063→
+  1064→  function findName(s, userId) {
+  1065→    if (s.room.playerA && s.room.playerA.id === userId) return s.room.playerA.nickname;
+  1066→    if (s.room.playerB && s.room.playerB.id === userId) return s.room.playerB.nickname;
+  1067→    return "Победа";
+  1068→  }
+  1069→
+  1070→  function renderOverlay(s) {
+  1071→    var fin = s.status === "finished" && !!s.winnerGuildId;
+  1072→    var animOn = visOn("anim");
+  1073→    var dom = byId("dominating");
+  1074→    var boo = byId("booyah");
+  1075→
+  1076→    if (fin) {
+  1077→      var wIsA = s.winnerGuildId === s.guildA.id;
+  1078→      var wGuild = wIsA ? s.guildA : s.guildB;
+  1079→      var lGuild = wIsA ? s.guildB : s.guildA;
+  1080→      var wScore = wIsA ? s.scoreA : s.scoreB;
+  1081→      var lScore = wIsA ? s.scoreB : s.scoreA;
+  1082→      setTxt(byId("domGuild"), wGuild.name);
+  1083→      setHtml(byId("domScore"), esc(wGuild.name) + ' <b>' + wScore + '</b> : <b>' + lScore + '</b> ' + esc(lGuild.name));
+  1084→      if (animOn) {
+  1085→        if (!dom.classList.contains("show")) {
+  1086→          dom.classList.remove("show"); void dom.offsetWidth; dom.classList.add("show");
+  1087→        }
+  1088→      } else {
+  1089→        dom.classList.remove("show");
+  1090→      }
+  1091→      clearTimeout(booTimer);
+  1092→      boo.classList.remove("show");
+  1093→      return;
+  1094→    }
+  1095→
+  1096→    dom.classList.remove("show");
+  1097→    // ПОБЕДА! on room completion — live zaruba only; never on the very first
+  1098→    // load unless the room just ended (fresh < 6s).
+  1099→    var lr = s.lastRoom;
+  1100→    if (lr) {
+  1101→      var key = lr.id + "|" + lr.endedAt;
+  1102→      var fresh = Date.now() - new Date(lr.endedAt).getTime() < 6000;
+  1103→      if (animOn && ((lastRoomKey !== null && key !== lastRoomKey) || (lastRoomKey === null && fresh))) {
+  1104→        showBooyah(lr.winnerNickname || findName(s, lr.winnerId), lr.tpPlayerId ? "ТП: " + (lr.tpReason || "") : "");
+  1105→      }
+  1106→      lastRoomKey = key;
+  1107→    }
+  1108→  }
+  1109→
+  1110→  function render(s) {
+  1111→    applyStyle(s.widget);
+  1112→    // Server config sync: drag/edit on the site -> OBS follows instantly.
+  1113→    // Layout JSON now carries the per-card config AND the global anim switches.
+  1114→    var cfg = (s.widget && s.widget.layout) || null;
+  1115→    var sig = JSON.stringify(cfg);
+  1116→    if (sig !== lastLayoutSig) {
+  1117→      lastLayoutSig = sig;
+  1118→      srvCfg = cfg;
+  1119→      GLOBAL_ANIM = !cfg || cfg.animGlobal !== false;
+  1120→      POP_SCORE = !cfg || cfg.animPopScore !== false;
+  1121→      applyLayout();
+  1122→    }
+  1123→    renderScore(s);
+  1124→    renderRounds(s);
+  1125→    renderGuild("guildA", s.guildA, s);
+  1126→    renderGuild("guildB", s.guildB, s);
+  1127→    renderPlayer("playerA", s.room && s.room.playerA, s);
+  1128→    renderPlayer("playerB", s.room && s.room.playerB, s);
+  1129→    renderOverlay(s);
+  1130→  }
+  1131→
+  1132→  async function tick() {
+  1133→    try {
+  1134→      var res = await fetch("/api/zaruba/" + ID + "/state", { cache: "no-store" });
+  1135→      if (res.ok) render(await res.json());
+  1136→    } catch (e) { /* keep last frame */ }
+  1137→  }
+  1138→
+  1139→  // Real-time: poll every second through a Web Worker. Worker timers are not
+  1140→  // throttled in hidden tabs and OBS browser sources, where setInterval is
+  1141→  // slowed down to a fraction (or once a minute) — that made the widget lag
+  1142→  // behind the console. Falls back to setInterval if Workers are blocked.
+  1143→  var POLL_MS = 1000;
+  1144→  function startPolling() {
+  1145→    try {
+  1146→      var src =
+  1147→        "let t=null;onmessage=(e)=>{if(t===null&&e.data==='start'){t=setInterval(()=>postMessage(0)," +
+  1148→        POLL_MS +
+  1149→        ")}};";
+  1150→      var w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+  1151→      w.onmessage = function () { tick(); };
+  1152→      w.postMessage("start");
+  1153→      return;
+  1154→    } catch (e) {
+  1155→      setInterval(tick, POLL_MS);
+  1156→    }
+  1157→  }
+  1158→
+  1159→  var lastLayoutSig = "";
+  1160→  applyLayout();
+  1161→  if (BOOT) render(BOOT);
+  1162→  startPolling();
+  1163→  // Catch up instantly when the page becomes visible again.
+  1164→  document.addEventListener("visibilitychange", function () {
+  1165→    if (!document.hidden) tick();
+  1166→  });
+  1167→</script>
+  1168→</body>
+  1169→</html>`
+  1170→}
+  1171→
+  1172→/** OBS widget page (public). The current state is embedded for an instant first paint. */
+  1173→export async function GET(
+  1174→  _req: NextRequest,
+  1175→  { params }: { params: Promise<{ id: string }> },
+  1176→) {
+  1177→  const { id } = await params
+  1178→  let boot: unknown = null
+  1179→  try {
+  1180→    boot = await getZarubaState(id)
+  1181→  } catch {
+  1182→    boot = null
+  1183→  }
+  1184→  // Inline JSON must not break out of the <script> tag (nicknames may contain "<").
+  1185→  const bootJson = JSON.stringify(boot) ?? 'null'
+  1186→  const bootSafe = bootJson.replace(/</g, '\\u003c')
+  1187→  return new NextResponse(widgetHtml(id, bootSafe), {
+  1188→    headers: {
+  1189→      'Content-Type': 'text/html; charset=utf-8',
+  1190→      'Cache-Control': 'no-store',
+  1191→    },
+  1192→  })
+  1193→}
+  1194→

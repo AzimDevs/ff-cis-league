@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
+  Image as ImageIcon,
   Loader2,
   MessageCircle,
   Newspaper,
@@ -21,6 +22,7 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  X,
   Youtube,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -77,6 +79,7 @@ import {
   useToastError,
 } from "@/hooks/use-data";
 import { fetchJson } from "@/lib/api-client";
+import { fileToAvatarDataUrl } from "@/lib/avatar-client";
 import { CONTACT_LABELS } from "@/lib/defaults";
 import type {
   AdminStreamerRow,
@@ -481,6 +484,8 @@ function UserRow({
   const qc = useQueryClient();
   const onErr = useToastError();
   const [deleting, setDeleting] = useState(false);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+  const [bannerBusy, setBannerBusy] = useState(false);
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -497,6 +502,41 @@ function UserRow({
     }
   };
 
+  const handleBannerFile = async (file: File | undefined) => {
+    if (!file || bannerBusy) return;
+    setBannerBusy(true);
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      await fetchJson(`/api/admin/users/${encodeURIComponent(user.id)}/banner`, {
+        method: "POST",
+        body: JSON.stringify({ image: dataUrl }),
+      });
+      qc.invalidateQueries();
+      toast.success(`Баннер загружен: ${user.nickname}`);
+    } catch (e) {
+      onErr(e, "Не удалось загрузить баннер");
+    } finally {
+      setBannerBusy(false);
+      if (bannerInputRef.current) bannerInputRef.current.value = "";
+    }
+  };
+
+  const handleBannerClear = async () => {
+    setBannerBusy(true);
+    try {
+      await fetchJson(`/api/admin/users/${encodeURIComponent(user.id)}/banner`, {
+        method: "POST",
+        body: JSON.stringify({ image: null }),
+      });
+      qc.invalidateQueries();
+      toast.success(`Баннер убран: ${user.nickname}`);
+    } catch (e) {
+      onErr(e, "Не удалось убрать баннер");
+    } finally {
+      setBannerBusy(false);
+    }
+  };
+
   return (
     <div className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-accent">
       <PlayerAvatar
@@ -510,6 +550,11 @@ function UserRow({
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-semibold">{user.nickname}</span>
           <RoleBadge role={user.role} />
+          {user.bannerUrl && (
+            <span className="inline-flex items-center rounded border border-brand/40 bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand">
+              баннер
+            </span>
+          )}
           {user.id === me.id && (
             <span className="text-[10px] italic text-muted-foreground">Это твой аккаунт</span>
           )}
@@ -522,6 +567,40 @@ function UserRow({
       </div>
       <LevelChip level={user.level} size="sm" />
       {user.rank !== null && <RankBadge rank={user.rank} size="sm" className="hidden sm:inline-flex" />}
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label={`Загрузить баннер ${user.nickname}`}
+        title="Загрузить баннер"
+        disabled={bannerBusy}
+        onClick={() => bannerInputRef.current?.click()}
+      >
+        {bannerBusy ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <ImageIcon className="h-4 w-4" aria-hidden="true" />
+        )}
+      </Button>
+      {user.bannerUrl && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Убрать баннер ${user.nickname}`}
+          title="Убрать баннер"
+          disabled={bannerBusy}
+          onClick={handleBannerClear}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
+      <input
+        ref={bannerInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => handleBannerFile(e.target.files?.[0])}
+      />
       <Button
         variant="outline"
         size="icon"

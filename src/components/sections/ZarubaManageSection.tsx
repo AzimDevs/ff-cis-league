@@ -49,19 +49,23 @@ import {
   useCreateZaruba,
   useMe,
   useToastError,
+  useWidgetConfig,
+  useWidgetConfigPatch,
   useZarubaManage,
   useZarubaRoomAction,
   useZarubaRosterEdit,
   useZarubaStream,
-  useZarubaWidgetStyle,
 } from "@/hooks/use-data";
-import { ROOM_WIN_SCORE, MIN_HS, TP_REASONS, ZARUBA_FORMATS } from "@/lib/zaruba-constants";
+import { BODY_TP_LIMIT, ROOM_WIN_SCORE, MIN_HS, TP_REASONS, ZARUBA_FORMATS } from "@/lib/zaruba-constants";
 import { cn } from "@/lib/utils";
 import type {
   WidgetAnimStyle,
+  WidgetConfigState,
+  WidgetIdleData,
   WidgetLayoutConfig,
   WidgetLayoutItem,
   WidgetPlayerFields,
+  WidgetUserConfig,
   ZarubaManageState,
 } from "@/lib/types";
 
@@ -161,6 +165,10 @@ export function ZarubaManageSection() {
       ) : (
         <ZarubaConsole zaruba={zaruba} onNewZaruba={() => setCreateForId(zaruba.id)} />
       )}
+
+      {/* Виджет для OBS — всегда под пультом: стабильная ссылка, настройка
+          и idle-подписи доступны даже когда активной зарубы нет. */}
+      <WidgetPanel />
     </div>
   );
 }
@@ -427,7 +435,6 @@ function ZarubaConsole({
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,4fr)_minmax(0,6fr)] xl:items-start">
         <RosterPanel zaruba={z} />
         <div className="flex min-w-0 flex-col gap-3">
-          <WidgetPanel zaruba={z} />
           <StreamPanel zaruba={z} />
         </div>
       </div>
@@ -712,7 +719,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
               <span>{z.room.scoreB}</span>
             </div>
             <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-              до {ROOM_WIN_SCORE} · мин. {MIN_HS} HS
+              до {ROOM_WIN_SCORE} · мин. {MIN_HS} HS · {BODY_TP_LIMIT} тела = ТП
             </span>
           </div>
           <div className="flex min-w-0 items-center justify-end gap-2">
@@ -735,6 +742,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
           {([["A", a.nickname], ["B", b.nickname]] as const).map(([side, nick]) => {
             const score = side === "A" ? z.room.scoreA : z.room.scoreB;
             const hs = side === "A" ? z.roomHsA : z.roomHsB;
+            const body = Math.max(0, score - hs);
             return (
               <div key={side} className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2">
@@ -752,7 +760,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     disabled={action.isPending}
                     variant={side === "A" ? "default" : "outline"}
                     className="h-12 min-w-0 flex-1 font-display text-[13px] font-bold uppercase tracking-wider"
-                    title="Раунд в тело: +1 к счёту"
+                    title={`Раунд в тело: +1 к счёту. ${BODY_TP_LIMIT} тела — автоматическое ТП`}
                   >
                     <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
                     +1 ТЕЛО
@@ -769,7 +777,8 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     <Minus aria-hidden="true" className="h-4 w-4" />
                   </Button>
                 </div>
-                {/* Живой счётчик хэдшотов стороны + ручная правка (клампится в [0, счёт]). */}
+                {/* Живые счётчики стороны: хэдшоты и тела (счёт без хэдшотов).
+                    Третье тело закрывает комнату ТП автоматически. */}
                 <div className="flex items-center justify-center gap-1.5">
                   <button
                     type="button"
@@ -781,8 +790,14 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
                   >
                     <Minus aria-hidden="true" className="h-3 w-3" />
                   </button>
-                  <span className="min-w-14 text-center text-[11px] font-bold uppercase tracking-wider text-[#FFD700] tabular-nums">
-                    Хэдшоты: {hs}
+                  <span
+                    className={cn(
+                      "min-w-[150px] text-center text-[11px] font-bold uppercase tracking-wider tabular-nums",
+                      body >= BODY_TP_LIMIT - 1 ? "text-loss" : "text-[#FFD700]",
+                    )}
+                    title={`Тела = счёт − хэдшоты. ${BODY_TP_LIMIT} тела — автоматическое ТП`}
+                  >
+                    Хэдшоты: {hs} · Тело: {body}
                   </span>
                   <button
                     type="button"
@@ -906,7 +921,10 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
           </Button>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
             ТП завершает комнату: противнику +1 или +2 раунда (0:1 / 0:2),
-            результат помечается жёлтым с причиной в истории.
+            результат помечается жёлтым с причиной в истории. Правила сработают
+            и сами: {BODY_TP_LIMIT} тела у игрока или меньше {MIN_HS} хэдшотов
+            из {ROOM_WIN_SCORE} — комната закрывается ТП автоматически с
+            причиной, нажимать ничего не нужно.
           </p>
         </div>
       </Widget>
@@ -1452,6 +1470,7 @@ const FIELD_OPTIONS: Array<{ f: keyof WidgetPlayerFields; label: string }> = [
   { f: "spark", label: "График" },
   { f: "rank", label: "Топ" },
   { f: "level", label: "Уровень" },
+  { f: "hs", label: "Хэдшоты" },
 ];
 
 type WidgetPatch = {
@@ -1468,21 +1487,19 @@ function defaultWidgetCfg(): WidgetLayoutConfig {
   };
 }
 
-/** Раскладка с сервера -> полная локальная конфигурация (что отсутствует — дефолт). */
-function widgetCfgOf(z: ZarubaManageState): WidgetLayoutConfig {
+/** Личный конфиг с сервера -> полная локальная конфигурация (что отсутствует — дефолт). */
+function widgetCfgOfConfig(config: WidgetUserConfig): WidgetLayoutConfig {
   const base = defaultWidgetCfg();
-  const l = z.widget.layout;
-  if (!l) return base;
   const keys = { ...base.keys };
-  for (const [k, item] of Object.entries(l.keys)) {
+  for (const [k, item] of Object.entries(config.keys)) {
     if (item && k in keys) {
       keys[k] = { ...keys[k], ...item };
     }
   }
   return {
     keys,
-    animGlobal: l.animGlobal !== false,
-    animPopScore: l.animPopScore !== false,
+    animGlobal: config.animGlobal !== false,
+    animPopScore: config.animPopScore !== false,
   };
 }
 
@@ -1520,32 +1537,45 @@ function NumField({ label, value, min, max, step, onCommit }: {
   );
 }
 
-function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
-  const style = useZarubaWidgetStyle();
+function WidgetPanel() {
+  const { data } = useWidgetConfig(true);
+  const patch = useWidgetConfigPatch();
   const toastError = useToastError();
-  const [accent, setAccent] = useState(z.widget.accent ?? "#FFDD00");
-  const [bg, setBg] = useState(z.widget.bg ?? "#000000");
-  const [scale, setScale] = useState<number>(z.widget.scale ?? 1.25);
+
+  const config = data?.config;
+  const token = data?.token ?? "";
+  const zarubaId = data?.zarubaId ?? null;
+
+  const [accent, setAccent] = useState("#FFDD00");
+  const [bg, setBg] = useState("#000000");
+  const [scale, setScale] = useState<number>(1.25);
   const [copied, setCopied] = useState<string | null>(null);
-  const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => widgetCfgOf(z));
+  const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => defaultWidgetCfg());
+  const [idle, setIdle] = useState<WidgetIdleData>({
+    guildA: "",
+    guildB: "",
+    playerA: "",
+    playerB: "",
+  });
   const [sizes, setSizes] = useState<Record<string, { w: number; h: number }>>({});
   const [previewScale, setPreviewScale] = useState(0.35);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const pendRef = useRef<WidgetPatch>({});
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [syncedSig, setSyncedSig] = useState<string | null>(null);
   const [hasPending, setHasPending] = useState(false);
+  const [syncedSig, setSyncedSig] = useState<string | null>(null);
 
-  // Re-sync local state with the server config (render-time reset): dragging
-  // cards in the preview edits the layout, so the panel must follow it.
+  // Re-sync local state with the personal server config (render-time reset):
+  // dragging cards in the preview edits the layout, so the panel follows it.
   // Skipped while our own debounced PATCH is queued or in flight.
-  const serverSig = `${z.id}|${z.widget.accent}|${z.widget.bg}|${z.widget.scale}|${JSON.stringify(z.widget.layout)}`;
-  if (syncedSig !== serverSig && !hasPending && !style.isPending) {
+  const serverSig = config ? JSON.stringify(config) : "";
+  if (config && syncedSig !== serverSig && !hasPending && !patch.isPending) {
     setSyncedSig(serverSig);
-    setAccent(z.widget.accent ?? "#FFDD00");
-    setBg(z.widget.bg ?? "#000000");
-    setScale(z.widget.scale ?? 1.25);
-    setCfg(widgetCfgOf(z));
+    setAccent(config.accent);
+    setBg(config.bg);
+    setScale(config.scale);
+    setCfg(widgetCfgOfConfig(config));
+    setIdle(config.idle);
   }
 
   /* Предпросмотр: внутренний канвас iframe ровно 1920x1080 — как источник OBS,
@@ -1564,15 +1594,15 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   useEffect(() => {
     function onMsg(e: MessageEvent) {
       const d = e.data as
-        | { source?: string; id?: string; sizes?: Record<string, { w: number; h: number }> }
+        | { source?: string; sizes?: Record<string, { w: number; h: number }> }
         | null;
-      if (d && d.source === "zaruba-widget" && d.id === z.id && d.sizes) {
+      if (d && d.source === "zaruba-widget" && d.sizes) {
         setSizes(d.sizes);
       }
     }
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [z.id]);
+  }, []);
 
   useEffect(
     () => () => {
@@ -1582,15 +1612,18 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
   );
 
   const url = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    return `${window.location.origin}/api/zaruba/${z.id}/widget`;
-  }, [z.id]);
+    if (!token || typeof window === "undefined") return "";
+    return `${window.location.origin}/api/widget/${token}`;
+  }, [token]);
+
   // Предпросмотр = редактор (?edit=1): карточки можно таскать мышью,
-  // раскладка сохраняется на сервере и подхватывается OBS-источниками.
+  // раскладка сохраняется в личный конфиг и подхватывается OBS-источниками.
   const previewUrl = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    return `${window.location.origin}/api/zaruba/${z.id}/widget?edit=1`;
-  }, [z.id]);
+    if (!token || typeof window === "undefined") return "";
+    return zarubaId
+      ? `${window.location.origin}/api/zaruba/${zarubaId}/widget?edit=1`
+      : `${window.location.origin}/api/widget/${token}?edit=1`;
+  }, [token, zarubaId]);
 
   /** Отправляет накопленные изменения (debounce ~400 мс) на сервер. */
   function flushPatch() {
@@ -1601,24 +1634,29 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     const body = pendRef.current;
     pendRef.current = {};
     setHasPending(false);
-    if (!body.keys && body.animGlobal === undefined && body.animPopScore === undefined) return;
-    style.mutate(
-      { zarubaId: z.id, layout: body },
-      { onError: (err) => toastError(err, "Не удалось сохранить настройки виджета") },
-    );
+    if (
+      !body.keys &&
+      body.animGlobal === undefined &&
+      body.animPopScore === undefined
+    ) {
+      return;
+    }
+    patch.mutate(body, {
+      onError: (err) => toastError(err, "Не удалось сохранить настройки виджета"),
+    });
   }
 
-  function queuePatch(patch: WidgetPatch, immediate = false) {
+  function queuePatch(p: WidgetPatch, immediate = false) {
     const merged: WidgetPatch = { ...pendRef.current };
-    if (patch.keys) {
+    if (p.keys) {
       const keys = { ...(merged.keys ?? {}) };
-      for (const [k, item] of Object.entries(patch.keys)) {
+      for (const [k, item] of Object.entries(p.keys)) {
         keys[k] = { ...keys[k], ...item };
       }
       merged.keys = keys;
     }
-    if (patch.animGlobal !== undefined) merged.animGlobal = patch.animGlobal;
-    if (patch.animPopScore !== undefined) merged.animPopScore = patch.animPopScore;
+    if (p.animGlobal !== undefined) merged.animGlobal = p.animGlobal;
+    if (p.animPopScore !== undefined) merged.animPopScore = p.animPopScore;
     pendRef.current = merged;
     setHasPending(true);
     if (immediate) {
@@ -1629,14 +1667,14 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     timerRef.current = setTimeout(flushPatch, 400);
   }
 
-  function setItem(key: WidgetCardKey, patch: Partial<WidgetLayoutItem>, immediate = false) {
-    setCfg((c) => ({ ...c, keys: { ...c.keys, [key]: { ...c.keys[key], ...patch } } }));
-    queuePatch({ keys: { [key]: patch } }, immediate);
+  function setItem(key: WidgetCardKey, p: Partial<WidgetLayoutItem>, immediate = false) {
+    setCfg((c) => ({ ...c, keys: { ...c.keys, [key]: { ...c.keys[key], ...p } } }));
+    queuePatch({ keys: { [key]: p } }, immediate);
   }
 
-  function setGlobal(patch: { animGlobal?: boolean; animPopScore?: boolean }) {
-    setCfg((c) => ({ ...c, ...patch }));
-    queuePatch(patch, true);
+  function setGlobal(p: { animGlobal?: boolean; animPopScore?: boolean }) {
+    setCfg((c) => ({ ...c, ...p }));
+    queuePatch(p, true);
   }
 
   /** Копирует размер/зум/фон/акцент/анимацию этой карточки на все остальные. */
@@ -1677,9 +1715,17 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     }
     setHasPending(false);
     setCfg(defaultWidgetCfg());
-    style.mutate(
-      { zarubaId: z.id, layoutReset: true },
+    patch.mutate(
+      { reset: true },
       { onError: (err) => toastError(err, "Не удалось сбросить раскладку виджета") },
+    );
+  }
+
+  function commitIdle(next: WidgetIdleData) {
+    setIdle(next);
+    patch.mutate(
+      { idle: next },
+      { onError: (err) => toastError(err, "Не удалось сохранить подписи") },
     );
   }
 
@@ -1706,26 +1752,110 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
     return `${w}x${h}`;
   }
 
+  const livePreview = Boolean(zarubaId);
+
   return (
-    <Widget title="Виджет для OBS" ariaLabel="Настройка виджета" className="min-w-0">
+    <Widget
+      title="Виджет для OBS — стабильная ссылка"
+      ariaLabel="Настройка виджета"
+      className="min-w-0"
+    >
       <div className="space-y-4 p-4">
+        {/* Стабильная ссылка — главная фишка */}
+        <div className="rounded-md border border-[#FFDD00]/40 bg-[#FFDD00]/5 px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FFDD00]" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFDD00]">
+              Одна ссылка на все зарубы
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+            Добавь её в OBS один раз и забудь: ссылка не меняется от зарубы к зарубе.
+            Заруба идёт — виджет показывает её счёт и игроков; зарубы нет — висят
+            подписи ниже («Имя гильдии», «Игрок»). Настройки меняешь на сайте —
+            OBS подхватывает за секунду, ссылку трогать не нужно.
+          </p>
+          {!url ? (
+            <p className="mt-2 text-[11px] text-muted-foreground">Загружаем ссылку…</p>
+          ) : (
+            <div className="mt-2 flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-black/60 px-3 py-2">
+                <span className="truncate text-[12px] text-foreground">{url}</span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => copy(url, "stable")}
+                className="h-9 shrink-0"
+              >
+                <Copy aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                {copied === "stable" ? "Скопировано" : "Копировать"}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Idle-подписи: что висит, когда зарубы нет */}
+        <div className="space-y-1.5">
+          <Label>Подписи без активной зарубы (idle-режим)</Label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                ["guildA", "Гильдия 1"],
+                ["guildB", "Гильдия 2"],
+                ["playerA", "Игрок 1"],
+                ["playerB", "Игрок 2"],
+              ] as const
+            ).map(([field, label]) => (
+              <div key={field} className="flex items-center gap-2">
+                <span className="w-20 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {label}
+                </span>
+                <Input
+                  value={idle[field]}
+                  onChange={(e) => setIdle((d) => ({ ...d, [field]: e.target.value }))}
+                  onBlur={() => commitIdle(idle)}
+                  onKeyDown={(e) => e.key === "Enter" && commitIdle(idle)}
+                  placeholder={`Название — ${label.toLowerCase()}`}
+                  maxLength={32}
+                  className="h-8 min-w-0 flex-1 text-[12px]"
+                  aria-label={`Idle-подпись: ${label}`}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Как только ты откроешь зарубу, карточки сами переключатся на её счёт,
+            а после финала вернутся к этим подписям.
+          </p>
+        </div>
+
         {/* Предпросмотр = редактор раскладки */}
         <div className="space-y-1.5">
-          <Label>Предпросмотр — редактор раскладки (канвас 1920×1080)</Label>
+          <Label>
+            Предпросмотр — редактор раскладки (канвас 1920×1080,{" "}
+            {livePreview ? "активная заруба" : "idle-режим"})
+          </Label>
           <div
             ref={wrapRef}
             className="relative w-full overflow-hidden rounded-md border border-border bg-black"
             style={{ aspectRatio: "16 / 9" }}
           >
-            <iframe
-              src={previewUrl}
-              title="Предпросмотр виджета зарубы"
-              width={1920}
-              height={1080}
-              sandbox="allow-scripts allow-same-origin"
-              className="absolute left-0 top-0 origin-top-left border-0"
-              style={{ width: 1920, height: 1080, transform: `scale(${previewScale})` }}
-            />
+            {token ? (
+              <iframe
+                src={previewUrl}
+                title="Предпросмотр виджета"
+                width={1920}
+                height={1080}
+                sandbox="allow-scripts allow-same-origin"
+                className="absolute left-0 top-0 origin-top-left border-0"
+                style={{ width: 1920, height: 1080, transform: `scale(${previewScale})` }}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">
+                Загружаем предпросмотр…
+              </div>
+            )}
           </div>
         </div>
 
@@ -1749,8 +1879,8 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 value={accent}
                 onChange={(e) => {
                   setAccent(e.target.value);
-                  style.mutate(
-                    { zarubaId: z.id, accent: e.target.value },
+                  patch.mutate(
+                    { accent: e.target.value },
                     { onError: (err) => toastError(err, "Не удалось сохранить акцент") },
                   );
                 }}
@@ -1764,8 +1894,8 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     aria-label={`Акцент ${c}`}
                     onClick={() => {
                       setAccent(c);
-                      style.mutate(
-                        { zarubaId: z.id, accent: c },
+                      patch.mutate(
+                        { accent: c },
                         { onError: (err) => toastError(err, "Не удалось сохранить акцент") },
                       );
                     }}
@@ -1789,8 +1919,8 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 value={bg === "transparent" ? "#000000" : bg}
                 onChange={(e) => {
                   setBg(e.target.value);
-                  style.mutate(
-                    { zarubaId: z.id, bg: e.target.value },
+                  patch.mutate(
+                    { bg: e.target.value },
                     { onError: (err) => toastError(err, "Не удалось сохранить фон") },
                   );
                 }}
@@ -1804,8 +1934,8 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     aria-label={c === "transparent" ? "Прозрачный фон" : `Фон ${c}`}
                     onClick={() => {
                       setBg(c);
-                      style.mutate(
-                        { zarubaId: z.id, bg: c },
+                      patch.mutate(
+                        { bg: c },
                         { onError: (err) => toastError(err, "Не удалось сохранить фон") },
                       );
                     }}
@@ -1843,8 +1973,8 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
             value={[scale]}
             onValueChange={([v]) => setScale(v)}
             onValueCommit={([v]) =>
-              style.mutate(
-                { zarubaId: z.id, scale: v },
+              patch.mutate(
+                { scale: v },
                 { onError: (err) => toastError(err, "Не удалось сохранить масштаб") },
               )
             }
@@ -1858,8 +1988,8 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 aria-label={`Масштаб ${v}`}
                 onClick={() => {
                   setScale(v);
-                  style.mutate(
-                    { zarubaId: z.id, scale: v },
+                  patch.mutate(
+                    { scale: v },
                     { onError: (err) => toastError(err, "Не удалось сохранить масштаб") },
                   );
                 }}
@@ -2162,31 +2292,15 @@ function WidgetPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
           })}
         </div>
 
-        {/* Ссылка целиком */}
-        <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-black/60 px-3 py-2">
-            <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate text-[12px] text-muted-foreground">{url}</span>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => copy(url, "all")}
-            className="h-9 shrink-0"
-          >
-            <Copy aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
-            {copied === "all" ? "Скопировано" : "Всё вместе"}
-          </Button>
-        </div>
-
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и анимации победы.
           Каждая карточка настраивается отдельно: позиция, размер в пикселях, зум, прозрачность
           фона, свой акцент, тип и скорость анимации, видимые поля игрока; кнопка «Применить ко
-          всем» копирует оформление карточки на остальные. Позиции и размеры сохраняются на
-          сервере — OBS подхватывает их за секунду, в самом OBS ничего двигать не нужно.
-          Анимации можно выключить целиком — на случай слабого ПК. Всё обновляется в реальном
-          времени: ПОБЕДА! за комнату и финальная ПОБЕДА! с золотой карточкой победителя.
+          всем» копирует оформление карточки на остальные. Раскладка хранится в твоём личном
+          профиле — она одна для всех заруб и не слетает при создании новой. Анимации можно
+          выключить целиком — на случай слабого ПК. Всё обновляется в реальном времени: ПОБЕДА!
+          за комнату и финальная ПОБЕДА! с золотой карточкой победителя (сама гаснет через
+          несколько секунд).
         </p>
       </div>
     </Widget>
