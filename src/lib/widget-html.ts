@@ -361,6 +361,30 @@ const WIDGET_CSS = `
     background: radial-gradient(ellipse at center, rgba(10,10,12,.94) 0%, rgba(0,0,0,.985) 100%);
   }
   .dominating.show { display: flex; }
+  .victory-burst {
+    position: absolute;
+    inset: 4%;
+    opacity: 0;
+    background-image:
+      radial-gradient(circle, #B9E8FF 0 2px, transparent 3px),
+      radial-gradient(circle, #55AFFF 0 2px, transparent 3px),
+      radial-gradient(circle, #FFD966 0 2px, transparent 3px),
+      radial-gradient(circle, #FFFFFF 0 1px, transparent 2px);
+    background-size: 83px 97px, 131px 113px, 173px 139px, 53px 61px;
+    background-position: 8px 12px, 41px 27px, 73px 58px, 19px 31px;
+    mask-image: radial-gradient(ellipse at center, #000 0%, transparent 76%);
+    pointer-events: none;
+  }
+  .booyah.show .victory-burst,
+  .dominating.show .victory-burst {
+    animation: victoryBurst 2.4s ease-out both;
+  }
+  @keyframes victoryBurst {
+    0% { opacity: 0; transform: scale(.3) rotate(-8deg); }
+    18% { opacity: .95; }
+    72% { opacity: .72; }
+    100% { opacity: 0; transform: scale(1.25) rotate(8deg); }
+  }
   .dom-text {
     font-family: var(--font-display);
     font-size: 6em; font-weight: 400; font-style: normal; letter-spacing: .04em; line-height: 1;
@@ -420,6 +444,85 @@ const WIDGET_CSS = `
     animation: fadeUp var(--anim-dur, 600ms) .64s ease-out both;
   }
   .dom-score b { color: #FFD700; font-weight: 700; }
+  .round-win {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(5,12,24,.76), rgba(0,0,0,.12) 62%, transparent 76%);
+    overflow: hidden;
+  }
+  .round-win.show { display: flex; }
+  .round-win__burst {
+    position: absolute;
+    inset: 4%;
+    opacity: 0;
+    background-image:
+      radial-gradient(circle, #D9F3FF 0 3px, transparent 4px),
+      radial-gradient(circle, #45AEFF 0 2px, transparent 3px),
+      radial-gradient(circle, #8B70FF 0 2px, transparent 3px),
+      radial-gradient(circle, #FFFFFF 0 1px, transparent 2px);
+    background-size: 79px 87px, 113px 103px, 149px 127px, 41px 47px;
+    background-position: 6px 11px, 34px 26px, 57px 49px, 13px 22px;
+    mask-image: radial-gradient(ellipse at center, #000 0%, transparent 76%);
+  }
+  .round-win.show .round-win__burst {
+    animation: roundBurst 1.8s ease-out both;
+  }
+  .round-win__content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .28em;
+    padding: .65em 1.3em 1em;
+    border: 1px solid rgba(98,185,255,.62);
+    background: linear-gradient(135deg, rgba(4,17,35,.92), rgba(7,11,24,.72));
+    box-shadow: 0 0 2em rgba(42,151,255,.32), inset 0 0 1.6em rgba(45,133,255,.12);
+    text-align: center;
+    animation: roundWinEnter .65s cubic-bezier(.15,1.3,.3,1) both;
+  }
+  .round-win__label {
+    color: #A9DCFF;
+    font-family: var(--font-display);
+    font-size: 1.15em;
+    letter-spacing: .3em;
+    text-transform: uppercase;
+    text-shadow: 0 0 1em rgba(63,169,255,.9);
+  }
+  .round-win__winner {
+    color: #FFFFFF;
+    font-family: var(--font-display);
+    font-size: 3.2em;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    text-shadow: 0 .08em .7em rgba(55,157,255,.85);
+  }
+  .round-win__score {
+    color: #C3D7E8;
+    font-size: 1.1em;
+    letter-spacing: .18em;
+  }
+  @keyframes roundBurst {
+    0% { opacity: 0; transform: scale(.25) rotate(-12deg); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.18) rotate(12deg); }
+  }
+  @keyframes roundWinEnter {
+    0% { opacity: 0; transform: translateY(.7em) scale(.72); filter: blur(.3em); }
+    70% { opacity: 1; transform: translateY(-.05em) scale(1.04); filter: blur(0); }
+    100% { transform: none; }
+  }
+  #wg-anim.anim-slide .round-win__content { animation: slideIn var(--anim-dur, 600ms) ease-out both; }
+  #wg-anim.anim-pop .round-win__content { animation: popIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25) both; }
+  #wg-anim.anim-fade .round-win__content { animation: fadeIn var(--anim-dur, 600ms) ease-out both; }
+  #wg-anim.anim-flash .round-win__content { animation: flashCard var(--anim-dur, 600ms) ease-out both; }
+  #wg-anim.anim-bounce .round-win__content { animation: bounceIn var(--anim-dur, 600ms) cubic-bezier(.2,.85,.3,1.25) both; }
+  #wg-anim.anim-zoom .round-win__content { animation: zoomIn var(--anim-dur, 600ms) ease-out both; }
+  #wg-anim.anim-tilt .round-win__content { animation: tiltIn var(--anim-dur, 600ms) ease-out both; }
+  #wg-anim.anim-glow .round-win__winner { animation: textGlow 2.8s ease-in-out infinite; }
+  #wg-anim.anim-rgb .round-win__winner { animation: rgbText 7s linear infinite; }
   @keyframes domIn {
     0% { transform: scale(2.6) rotate(-7deg); opacity: 0; filter: blur(1em); }
     55% { transform: scale(.95) rotate(1.6deg); opacity: 1; filter: blur(0); }
@@ -522,12 +625,22 @@ export function widgetHtml(bootJson: string): string {
   <div class="wg" id="wg-playerB" data-w="playerB"><div class="wg-in" id="playerB-holder"></div><div class="rsz" title="Размер карточки"></div></div>
 
   <div id="wg-anim" data-w="anim">
+      <div class="round-win" id="roundWin">
+        <div class="round-win__burst"></div>
+        <div class="round-win__content">
+          <div class="round-win__label">РАУНД ЗАБРАН</div>
+          <div class="round-win__winner" id="roundWinner"></div>
+          <div class="round-win__score" id="roundScore"></div>
+        </div>
+      </div>
     <div class="booyah" id="booyah">
+        <div class="victory-burst"></div>
       <div class="boo-text">ПОБЕДА!</div>
       <div class="boo-winner" id="booWinner"></div>
       <div class="boo-tp" id="booTp"></div>
     </div>
     <div class="dominating" id="dominating">
+      <div class="victory-burst"></div>
       <div class="dom-text">ПОБЕДА!</div>
       <div class="dom-guild" id="domGuild"></div>
       <div class="dom-score" id="domScore"></div>
@@ -987,8 +1100,19 @@ export function widgetHtml(bootJson: string): string {
   }
 
   function renderRounds(s) {
-    setNum(byId("rounds-a"), String(s.room.scoreA), "rounds");
-    setNum(byId("rounds-b"), String(s.room.scoreB), "rounds");
+    var scoreA = Number(s.room.scoreA) || 0;
+    var scoreB = Number(s.room.scoreB) || 0;
+    setNum(byId("rounds-a"), String(scoreA), "rounds");
+    setNum(byId("rounds-b"), String(scoreB), "rounds");
+    if (lastRoundScore && s.room.open && visOn("anim") && animEnabled("anim")) {
+      var wonA = scoreA > lastRoundScore.a;
+      var wonB = scoreB > lastRoundScore.b;
+      if (wonA || wonB) {
+        var winner = wonA ? s.room.playerA : s.room.playerB;
+        showRoundWin(winner ? winner.nickname : (wonA ? "ИГРОК 1" : "ИГРОК 2"), scoreA + " : " + scoreB);
+      }
+    }
+    lastRoundScore = { a: scoreA, b: scoreB };
   }
 
   function renderGuild(key, g, s) {
@@ -1125,8 +1249,29 @@ export function widgetHtml(bootJson: string): string {
   /* ---------- overlays ---------- */
   var lastRoomKey = null;
   var booTimer = null;
+  var roundTimer = null;
+  var lastRoundScore = null;
+
+  function hideRoundWin() {
+    clearTimeout(roundTimer);
+    var el = byId("roundWin");
+    if (el) el.classList.remove("show");
+  }
+
+  function showRoundWin(winnerName, score) {
+    var el = byId("roundWin");
+    if (!el) return;
+    byId("roundWinner").textContent = winnerName;
+    byId("roundScore").textContent = score;
+    el.classList.remove("show");
+    void el.offsetWidth;
+    el.classList.add("show");
+    clearTimeout(roundTimer);
+    roundTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
 
   function showBooyah(winnerName, tpText) {
+    hideRoundWin();
     var el = byId("booyah");
     byId("booWinner").textContent = winnerName;
     var tp = byId("booTp");
@@ -1151,6 +1296,7 @@ export function widgetHtml(bootJson: string): string {
   /** Финальная ПОБЕДА! — показывается один раз и сама исчезает через 8с,
       чтобы оверлей не висел на весь стрим после конца зарубы. */
   function showDominating() {
+    hideRoundWin();
     var dom = byId("dominating");
     dom.classList.remove("show");
     void dom.offsetWidth;

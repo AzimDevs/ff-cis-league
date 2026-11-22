@@ -1,22 +1,33 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   Check,
   Crown,
   Image as ImageIcon,
   LayoutPanelTop,
   Loader2,
+  Link2,
   Lock,
   ScanFace,
   Sparkles,
   Upload,
   X,
+  Youtube,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SectionHeader } from "@/components/shared/SectionHeader";
-import { useMe, useSetBanner, useSetStreamerEffect, useStreamerEffect, useToastError } from "@/hooks/use-data";
+import {
+  useMe,
+  useSetBanner,
+  useSetStreamerEffect,
+  useStreamerEffect,
+  useStreamerProfile,
+  useToastError,
+  useUpdateStreamerProfile,
+} from "@/hooks/use-data";
 import { fileToBannerDataUrl } from "@/lib/avatar-client";
 import { ProfileBanner } from "@/components/shared/ProfileBanner";
 import { STREAMER_EFFECTS, streamerEffectByKey } from "@/lib/streamer-effects";
@@ -154,7 +165,7 @@ function EffectsBlock() {
                     <StreamerParticles />
                     <e.icon
                       aria-hidden="true"
-                      className="relative z-[1] h-5 w-5"
+                      className="relative z-30 h-5 w-5"
                       style={{ color: e.color }}
                     />
                   </span>
@@ -176,6 +187,138 @@ function EffectsBlock() {
             стилем, а в эфире свечение усиливается.
           </p>
         </div>
+      )}
+    </article>
+  );
+}
+
+function StreamerLinksBlock() {
+  const { data: me } = useMe();
+  const canEdit = me?.role === "STREAMER" || me?.role === "ADMIN";
+  const { data, isLoading } = useStreamerProfile(canEdit, me?.id ?? null);
+  const update = useUpdateStreamerProfile(me?.id ?? null);
+  const toastError = useToastError();
+  const profile = data?.profile ?? null;
+
+  if (!canEdit) return null;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const contactType = form.get("contactType");
+    if (
+      contactType !== "none" &&
+      contactType !== "telegram" &&
+      contactType !== "whatsapp"
+    ) {
+      return;
+    }
+
+    update.mutate(
+      {
+        youtubeUrl: String(form.get("youtubeUrl") ?? ""),
+        contactType,
+        contactValue: String(form.get("contactValue") ?? ""),
+      },
+      {
+        onSuccess: () => toast.success("Ссылки и способ связи сохранены"),
+        onError: (error) => toastError(error, "Не удалось сохранить данные стримера"),
+      },
+    );
+  }
+
+  return (
+    <article className="rounded-md border border-border bg-card p-4">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#FF0033]/30 bg-[#111214]">
+          <Link2 aria-hidden="true" className="h-4 w-4 text-[#FF0033]" />
+        </span>
+        <div>
+          <h3 className="font-display text-sm font-bold uppercase tracking-wide">
+            Ссылки и связь стримера
+          </h3>
+          <p className="text-[11px] text-muted-foreground">
+            Обновляй сам — обращаться к администратору не нужно.
+          </p>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <p className="mt-3 text-xs text-muted-foreground">Загружаем настройки канала…</p>
+      ) : !profile ? (
+        <p className="mt-3 rounded-md border border-border bg-black/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          Канал ещё не привязан к аккаунту. Попроси администратора выполнить первичную привязку —
+          после этого ссылку и контакты можно будет менять самостоятельно.
+        </p>
+      ) : (
+        <form
+          key={JSON.stringify(profile)}
+          onSubmit={submit}
+          className="mt-3 space-y-3"
+        >
+          <label className="block space-y-1.5">
+            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <Youtube aria-hidden="true" className="h-3.5 w-3.5 text-[#FF0033]" />
+              Ссылка на YouTube-канал
+            </span>
+            <Input
+              name="youtubeUrl"
+              defaultValue={profile.youtubeUrl}
+              placeholder="youtube.com/@nickname"
+              maxLength={200}
+              required
+              className="h-9 text-xs"
+            />
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Способ связи
+              </span>
+              <select
+                name="contactType"
+                defaultValue={profile.contactType ?? "none"}
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="none">Не указывать</option>
+                <option value="telegram">Telegram</option>
+                <option value="whatsapp">WhatsApp</option>
+              </select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Контакт
+              </span>
+              <Input
+                name="contactValue"
+                defaultValue={profile.contactValue ?? ""}
+                placeholder="Telegram username или номер WhatsApp"
+                maxLength={40}
+                className="h-9 text-xs"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] text-muted-foreground">
+              YouTube обновится автоматически; контакт появится на карточке стримера.
+            </p>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={update.isPending}
+              className="h-8"
+            >
+              {update.isPending ? (
+                <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check aria-hidden="true" className="h-3.5 w-3.5" />
+              )}
+              Сохранить
+            </Button>
+          </div>
+        </form>
       )}
     </article>
   );
@@ -399,6 +542,7 @@ export function ProfileSettingsSection() {
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:items-start">
         <EffectsBlock />
+        <StreamerLinksBlock />
         <BannerBlock />
 
         {LOCKED_GROUPS.map((group) => {

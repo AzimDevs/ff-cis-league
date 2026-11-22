@@ -1424,10 +1424,53 @@ const WIDGET_LIST = [
   { key: "guildA", label: "Гильдия 1" },
   { key: "guildB", label: "Гильдия 2" },
   { key: "rounds", label: "Раунды" },
-  { key: "anim", label: "Анимация" },
+  { key: "anim", label: "Анимации раунда и победы" },
 ] as const;
 
 type WidgetCardKey = (typeof WIDGET_LIST)[number]["key"];
+
+const WIDGET_ITEM_STYLES = [
+  {
+    label: "Неон",
+    color: "#00E5CF",
+    accent: "#00E5CF",
+    bgOpacity: 0.9,
+    borderRadius: 14,
+    borderWidth: 1,
+    glowIntensity: 1.2,
+    anim: "glow" as const,
+  },
+  {
+    label: "Огонь",
+    color: "#FF3547",
+    accent: "#FF3547",
+    bgOpacity: 0.97,
+    borderRadius: 2,
+    borderWidth: 2,
+    glowIntensity: 0.8,
+    anim: "flash" as const,
+  },
+  {
+    label: "Стекло",
+    color: "#EAF6FF",
+    accent: "#EAF6FF",
+    bgOpacity: 0.58,
+    borderRadius: 16,
+    borderWidth: 1,
+    glowIntensity: 0.3,
+    anim: "fade" as const,
+  },
+  {
+    label: "Чемпион",
+    color: "#FFD400",
+    accent: "#FFD400",
+    bgOpacity: 0.95,
+    borderRadius: 4,
+    borderWidth: 1,
+    glowIntensity: 0.9,
+    anim: "bounce" as const,
+  },
+] as const;
 
 /** Оценка натурального размера карточки (px, база 1920×1080 при зуме 1).
     Точный размер приходит из предпросмотра через postMessage. */
@@ -1603,6 +1646,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [advancedKey, setAdvancedKey] = useState<WidgetCardKey | null>(null);
   const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => defaultWidgetCfg());
+  const [openWidget, setOpenWidget] = useState<WidgetCardKey | null>("anim");
   const [idle, setIdle] = useState<WidgetIdleData>({
     guildA: "",
     guildB: "",
@@ -2194,7 +2238,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
               checked={cfg.animGlobal}
               onChange={(e) => setGlobal({ animGlobal: e.target.checked })}
             />
-            Анимации включены
+            Анимации раунда и победы
           </label>
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">
             <input
@@ -2218,13 +2262,27 @@ function WidgetPanel({ userId }: { userId: string | null }) {
 
         {/* Карточки по отдельности */}
         <div className="space-y-1.5">
-          <Label>Карточки по отдельности</Label>
+          <Label>Индивидуальное оформление элементов</Label>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Открой карточку, чтобы задать только ей свой фон, цвет, форму, анимацию и набор
+            показателей. Для победного экрана доступны отдельные варианты анимации.
+          </p>
           {WIDGET_LIST.map(({ key, label }) => {
             const it = cfg.keys[key];
             const isPlayer = key === "playerA" || key === "playerB";
             const sizeTag = `${key}:size`;
             return (
-              <details key={key} className="rounded-md border border-border bg-black/40">
+              <details
+                key={key}
+                open={openWidget === key}
+                onToggle={(event) => {
+                  const isOpen = event.currentTarget.open;
+                  setOpenWidget((current) =>
+                    isOpen ? key : current === key ? null : current,
+                  );
+                }}
+                className="rounded-md border border-border bg-black/40"
+              >
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2">
                   <span className="flex-1 text-[12px] font-semibold uppercase tracking-wide">
                     {label}
@@ -2259,6 +2317,42 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                 </summary>
 
                 <div className="space-y-3 border-t border-border px-3 py-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Стиль элемента
+                    </span>
+                    {WIDGET_ITEM_STYLES.map((style) => (
+                      <button
+                        key={style.label}
+                        type="button"
+                        onClick={() =>
+                          setItem(
+                            key,
+                            {
+                              accent: style.accent,
+                              bgOpacity: style.bgOpacity,
+                              borderRadius: style.borderRadius,
+                              borderWidth: style.borderWidth,
+                              glowIntensity: style.glowIntensity,
+                              anim: style.anim,
+                            },
+                            true,
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-1 text-[10px] font-semibold transition-colors hover:border-foreground/50 hover:bg-accent"
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{
+                            backgroundColor: style.color,
+                            boxShadow: `0 0 7px ${style.color}`,
+                          }}
+                        />
+                        {style.label}
+                      </button>
+                    ))}
+                  </div>
+
                   {key !== "anim" ? (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <NumField

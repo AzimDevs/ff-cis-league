@@ -398,6 +398,38 @@ export function useStreamerEffect(enabled: boolean, userId: string | null) {
   });
 }
 
+export function useStreamerProfile(enabled: boolean, userId: string | null) {
+  return useQuery({
+    queryKey: ["streamers", "profile", userId],
+    queryFn: () =>
+      fetchJson<{
+        profile: Pick<StreamerCard, "youtubeUrl" | "contactType" | "contactValue"> | null;
+      }>("/api/streamers/profile"),
+    enabled: enabled && Boolean(userId),
+  });
+}
+
+export function useUpdateStreamerProfile(userId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: {
+      youtubeUrl: string;
+      contactType: "none" | "telegram" | "whatsapp";
+      contactValue: string;
+    }) =>
+      fetchJson<{ ok: boolean }>("/api/streamers/profile", {
+        method: "PATCH",
+        body: JSON.stringify(vars),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["streamers"] }),
+        qc.invalidateQueries({ queryKey: ["streamers", "profile", userId] }),
+      ]);
+    },
+  });
+}
+
 /* ---------- admin ---------- */
 
 export function useAdminUsers(enabled: boolean) {
