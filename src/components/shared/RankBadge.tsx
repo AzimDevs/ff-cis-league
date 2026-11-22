@@ -1,13 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { BrandGlyph } from "@/components/shared/BrandGlyph";
 import { rankBadgeStyle } from "@/lib/elo";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
-  sm: "h-[22px] min-w-[40px] px-2 text-[12px]",
-  md: "h-7 min-w-[46px] px-2.5 text-[14px]",
-  lg: "h-10 min-w-[64px] px-3.5 text-[20px]",
+  sm: { pill: "h-[22px] min-w-[54px] gap-1 px-1.5 text-[12px]", icon: "h-[15px] w-[15px]" },
+  md: { pill: "h-7 min-w-[66px] gap-1.5 px-2 text-[14px]", icon: "h-[19px] w-[19px]" },
+  lg: { pill: "h-10 min-w-[96px] gap-2 px-2.5 text-[20px]", icon: "h-7 w-7" },
 } as const;
 
 export interface RankBadgeProps {
@@ -21,8 +22,8 @@ export interface RankBadgeProps {
 }
 
 /**
- * Place-in-top badge — saturated FF-style pill:
- * #1 gold, #2 silver, #3 bronze, #4–100 red.
+ * Place-in-top badge — saturated FF-style pill with the FFCL brand mark:
+ * #1 gold, #2 silver, #3 bronze, #4–100 red, dark brand circle on the right.
  * Glossy top highlight + bottom shade give it the in-game badge depth.
  */
 export function RankBadge({
@@ -34,6 +35,7 @@ export function RankBadge({
 }: RankBadgeProps) {
   const r = Math.max(1, Math.round(rank));
   const style = rankBadgeStyle(r);
+  const s = SIZES[size];
   const withGlow = glow ?? size === "lg";
 
   const shadows = [
@@ -49,7 +51,7 @@ export function RankBadge({
       className={cn(
         "inline-flex shrink-0 select-none items-center justify-center justify-self-center rounded-full",
         "font-display font-bold leading-none tabular-nums",
-        SIZES[size],
+        s.pill,
         className
       )}
       style={{
@@ -59,6 +61,7 @@ export function RankBadge({
       }}
     >
       {children ?? `#${r}`}
+      <BrandGlyph className={cn("shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,.4)]", s.icon)} />
     </span>
   );
 }

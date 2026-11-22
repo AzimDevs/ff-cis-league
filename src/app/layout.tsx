@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Chakra_Petch, Inter, Tektur } from "next/font/google";
 import "./globals.css";
+import { BrandGlyphSprite } from "@/components/shared/BrandGlyph";
 import { Providers } from "@/components/providers";
 
 // Body font (Cyrillic-capable neutral sans).
@@ -61,6 +62,7 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${chakra.variable} ${tektur.variable} font-sans antialiased bg-background text-foreground`}
       >
+        <BrandGlyphSprite />
         <Providers>{children}</Providers>
       </body>
     </html>
