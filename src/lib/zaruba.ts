@@ -16,6 +16,7 @@ import {
 } from "@/lib/zaruba-constants";
 import type {
   WidgetAnimStyle,
+  WidgetCardSkin,
   WidgetGuildCard,
   WidgetIdleData,
   WidgetLayoutConfig,
@@ -31,7 +32,7 @@ import type {
   ZarubaSide,
   ZarubaState,
 } from "@/lib/types";
-import { WIDGET_ANIM_STYLES } from "@/lib/types";
+import { WIDGET_ANIM_STYLES, WIDGET_CARD_SKINS } from "@/lib/types";
 
 export { ROOM_WIN_SCORE, MIN_HS };
 
@@ -110,6 +111,7 @@ function defaultLayoutItem(key: WidgetKey): WidgetLayoutItem {
     zoom: 1,
     bgOpacity: 0.94,
     accent: "",
+    skin: "arena",
     borderWidth: 1,
     borderRadius: 6,
     glowIntensity: 0.6,
@@ -132,6 +134,10 @@ function parseFields(v: unknown): WidgetPlayerFields | undefined {
     }
   }
   return any ? out : undefined;
+}
+
+function parseWidgetSkin(value: unknown): WidgetCardSkin {
+  return WIDGET_CARD_SKINS.find((skin) => skin === value) ?? "arena";
 }
 
 /** Parse and validate the stored layout JSON (null -> default positions). */
@@ -169,6 +175,7 @@ export function parseWidgetLayout(raw: string | null): WidgetLayoutConfig | null
           typeof it.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(it.accent)
             ? it.accent
             : "",
+        skin: parseWidgetSkin(it.skin),
         borderWidth: clampNum(it.borderWidth, 0, 8, 1),
         borderRadius: clampNum(it.borderRadius, 0, 32, 6),
         glowIntensity: clampNum(it.glowIntensity, 0, 2, 0.6),
@@ -252,6 +259,7 @@ export async function updateWidgetLayout(
               ? item.accent
               : ""
             : prev.accent ?? "",
+        skin: parseWidgetSkin(item.skin ?? prev.skin),
         borderWidth: clampNum(item.borderWidth ?? prev.borderWidth, 0, 8, prev.borderWidth ?? 1),
         borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 6),
         glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0.6),
@@ -833,26 +841,37 @@ export async function openRoom(
   ]);
   if (!rosterA || !rosterB) throw new Error("Не удалось записать игроков");
 
-  // playedStage stores the number of the stage the player last played in:
-  // a player is eligible for the current stage while playedStage < stage.
-  if (rosterA.playedStage >= z.stage) {
-    throw new Error(`${userA.nickname} уже сыграл в этом этапе — жди следующего`);
-  }
-  if (rosterB.playedStage >= z.stage) {
-    throw new Error(`${userB.nickname} уже сыграл в этом этапе — жди следующего`);
-  }
-  // Этап 2 — ничейный тай-брейк: играют только победители первого этапа,
-  // победители гильдий сходятся с победителями соперника (кросс-матчи).
+  // Stage 2 is a no-limits knockout stage: players may play repeatedly
+  // until they lose. A player with a loss in stage 2 is eliminated.
   if (z.stage === 2) {
-    if (rosterA.roomsWon === 0) {
-      throw new Error(
-        `${userA.nickname} не победил в первом этапе — на этапе 2 играют только победители`
+    const stageTwoRooms = await db.zarubaRoom.findMany({
+      where: { zarubaId, stage: 2 },
+      select: {
+        playerAId: true,
+        playerBId: true,
+        winnerSide: true,
+      },
+    });
+    const hasLost = (playerId: string) =>
+      stageTwoRooms.some((room) =>
+        room.winnerSide === "A"
+          ? room.playerBId === playerId
+          : room.playerAId === playerId
       );
+    if (hasLost(userA.id)) {
+      throw new Error(`${userA.nickname} уже проиграл во втором этапе`);
     }
-    if (rosterB.roomsWon === 0) {
-      throw new Error(
-        `${userB.nickname} не победил в первом этапе — на этапе 2 играют только победители`
-      );
+    if (hasLost(userB.id)) {
+      throw new Error(`${userB.nickname} уже проиграл во втором этапе`);
+    }
+  } else {
+    // playedStage stores the number of the stage the player last played in:
+    // a player is eligible for all stages except stage 2 while playedStage < stage.
+    if (rosterA.playedStage >= z.stage) {
+      throw new Error(`${userA.nickname} уже сыграл в этом этапе — жди следующего`);
+    }
+    if (rosterB.playedStage >= z.stage) {
+      throw new Error(`${userB.nickname} уже сыграл в этом этапе — жди следующего`);
     }
   }
 
@@ -1006,20 +1025,18 @@ async function completeRoom(
     }
 
     // 3. Stage advance.
-    //    Этап 1 -> 2: только при ничьей ровно по половине цели (3:3 при цели 6,
-    //    2:2 при цели 4...) — начинается тай-брейк победителей (кросс-матчи).
-    //    Этап 2 -> 3: тай-брейк сыгран — каждый победитель первого этапа провёл
-    //    свой кросс-матч, но цель ещё не достигнута.
+    // Этап 1 -> 2: только при ничьей ровно по половине цели (3:3 при цели 6,
+    // 2:2 при цели 4...) — начинается этап 2 без ограничений на повторные игры.
+    // Во втором этапе каждый игрок играет до своего первого поражения.
     //    Этап 3+: ротация — все записанные игроки сыграли в текущем этапе.
     let stageDone = false;
     if (z.stage === 1) {
       const half = z.format / 2;
       stageDone = newScoreA === half && newScoreB === half;
     } else if (z.stage === 2) {
-      const pendingWinners = await tx.zarubaPlayer.count({
-        where: { zarubaId, roomsWon: { gt: 0 }, playedStage: { lt: 2 } },
-      });
-      stageDone = pendingWinners === 0;
+      // Stage 2 does not advance automatically: it continues until a
+      // normal guild score reaches the zaruba format.
+      stageDone = false;
     } else {
       const pending = await tx.zarubaPlayer.count({
         where: { zarubaId, playedStage: { lt: z.stage } },

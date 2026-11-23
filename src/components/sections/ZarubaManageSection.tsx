@@ -295,7 +295,7 @@ function CreateZarubaForm({
           победы. В комнате двое из разных гильдий играют до {ROOM_WIN_SCORE} побед
           раундов ({ROOM_WIN_SCORE}:3, {ROOM_WIN_SCORE}:2, {ROOM_WIN_SCORE}:1, {ROOM_WIN_SCORE}:0),
           победитель приносит гильдии очко. При ничьей по половине цели — этап 2,
-          тай-брейк победителей.
+          повторные игры без ограничения до первого поражения игрока.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -552,9 +552,8 @@ function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
       <div className="space-y-3 p-4">
         {z.stage === 2 && (
           <p className="text-[12px] text-[#FFDD00]">
-            Ничья {z.format / 2}:{z.format / 2} — этап 2. Играют только победители
-            первого этапа: победители гильдий сходятся в кросс-матчах против
-            победителей соперника.
+            Ничья {z.format / 2}:{z.format / 2} — этап 2. Ограничений на повторные
+            игры нет: каждый игрок играет до своего первого поражения.
           </p>
         )}
         {z.stage > 2 && (
@@ -603,8 +602,9 @@ function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Карточки создаются автоматически: если игрока ещё нет на платформе,
-          появится новая карточка с нулевой статистикой. Один игрок — одна
-          комната в этапе; сыгранные пары можно подсмотреть в списке ниже.
+          появится новая карточка с нулевой статистикой. На первом и следующих
+          этапах один игрок — одна комната в этапе. Во втором этапе повторные
+          игры разрешены до первого поражения.
         </p>
       </div>
     </Widget>
@@ -696,8 +696,8 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-stretch">
       {/* Счёт комнаты с откатом */}
       <Widget title="Комната · раунды" ariaLabel="Счёт комнаты" className="min-w-0">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-4">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="grid grid-cols-2 items-start gap-x-2 gap-y-2 p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3 sm:p-4">
+          <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 sm:gap-2">
             <PlayerAvatar
               nickname={a.nickname}
               size="sm"
@@ -706,26 +706,26 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
               version={a.avatarVersion}
             />
             <div className="min-w-0">
-              <div className="truncate font-display text-sm font-bold uppercase">{a.nickname}</div>
-              <div className="text-[10px] text-muted-foreground">
+              <div className="truncate font-display text-xs font-bold uppercase sm:text-sm">{a.nickname}</div>
+              <div className="truncate text-[9px] text-muted-foreground sm:text-[10px]">
                 {a.elo} ЭЛО · Серия {a.winStreak}
               </div>
             </div>
           </div>
-          <div className="flex flex-col items-center">
+          <div className="col-span-2 row-start-2 flex min-w-0 flex-col items-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
             <div className="flex items-center gap-2 font-display text-3xl font-bold tabular-nums">
               <span>{z.room.scoreA}</span>
               <span className="text-border-strong">:</span>
               <span>{z.room.scoreB}</span>
             </div>
-            <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+            <span className="max-w-full whitespace-normal text-center text-[8px] font-bold uppercase leading-tight tracking-[0.12em] text-muted-foreground sm:whitespace-nowrap sm:text-[9px] sm:tracking-[0.2em]">
               до {ROOM_WIN_SCORE} · мин. {MIN_HS} HS · {BODY_TP_LIMIT} тела = ТП
             </span>
           </div>
-          <div className="flex min-w-0 items-center justify-end gap-2">
+          <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-1.5 sm:col-start-3 sm:gap-2">
             <div className="min-w-0 text-right">
-              <div className="truncate font-display text-sm font-bold uppercase">{b.nickname}</div>
-              <div className="text-[10px] text-muted-foreground">
+              <div className="truncate font-display text-xs font-bold uppercase sm:text-sm">{b.nickname}</div>
+              <div className="truncate text-[9px] text-muted-foreground sm:text-[10px]">
                 {b.elo} ЭЛО · Серия {b.winStreak}
               </div>
             </div>
@@ -745,24 +745,24 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
             const body = Math.max(0, score - hs);
             return (
               <div key={side} className="min-w-0 space-y-1.5">
-                <div className="flex items-center gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px] gap-1.5 sm:flex sm:items-center sm:gap-2">
                   <Button
                     onClick={() => round(side, 1, true)}
                     disabled={action.isPending}
-                    className="h-12 min-w-0 flex-1 border border-[#FFD700]/60 bg-[#FFD700]/15 font-display text-[13px] font-bold uppercase tracking-wider text-[#FFD700] hover:bg-[#FFD700]/25"
+                    className="h-11 min-w-0 px-1 font-display text-[10px] font-bold uppercase tracking-wide text-[#FFD700] border border-[#FFD700]/60 bg-[#FFD700]/15 hover:bg-[#FFD700]/25 sm:h-12 sm:flex-1 sm:px-3 sm:text-[13px] sm:tracking-wider"
                     title="Раунд в голову: +1 к счёту и +1 к хэдшотам"
                   >
-                    <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
+                    <Plus aria-hidden="true" className="mr-0.5 h-3.5 w-3.5 shrink-0 sm:mr-1 sm:h-4 sm:w-4" />
                     +1 ГОЛОВА
                   </Button>
                   <Button
                     onClick={() => round(side, 1)}
                     disabled={action.isPending}
                     variant={side === "A" ? "default" : "outline"}
-                    className="h-12 min-w-0 flex-1 font-display text-[13px] font-bold uppercase tracking-wider"
+                    className="h-11 min-w-0 px-1 font-display text-[10px] font-bold uppercase tracking-wide sm:h-12 sm:flex-1 sm:px-3 sm:text-[13px] sm:tracking-wider"
                     title={`Раунд в тело: +1 к счёту. ${BODY_TP_LIMIT} тела — автоматическое ТП`}
                   >
-                    <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
+                    <Plus aria-hidden="true" className="mr-0.5 h-3.5 w-3.5 shrink-0 sm:mr-1 sm:h-4 sm:w-4" />
                     +1 ТЕЛО
                   </Button>
                   <Button
@@ -770,7 +770,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
                     disabled={action.isPending || score <= 0}
                     variant="outline"
                     size="icon"
-                    className="h-12 w-12 shrink-0"
+                    className="h-11 w-10 shrink-0 sm:h-12 sm:w-12"
                     aria-label={`Откатить раунд — ${nick}`}
                     title={`Откатить раунд — ${nick}`}
                   >
@@ -779,7 +779,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
                 </div>
                 {/* Живые счётчики стороны: хэдшоты и тела (счёт без хэдшотов).
                     Третье тело закрывает комнату ТП автоматически. */}
-                <div className="flex items-center justify-center gap-1.5">
+                <div className="grid grid-cols-[24px_minmax(0,1fr)_24px] items-center gap-2 rounded-md border border-border/70 bg-black/10 px-2 py-1">
                   <button
                     type="button"
                     onClick={() => markHs(side, -1)}
@@ -792,7 +792,7 @@ function OpenRoom({ zaruba: z }: { zaruba: ZarubaManageState }) {
                   </button>
                   <span
                     className={cn(
-                      "min-w-[150px] text-center text-[11px] font-bold uppercase tracking-wider tabular-nums",
+                      "min-w-0 whitespace-normal text-center text-[9px] font-bold uppercase leading-tight tracking-wide tabular-nums sm:text-[11px] sm:tracking-wider",
                       body >= BODY_TP_LIMIT - 1 ? "text-loss" : "text-[#FFD700]",
                     )}
                     title={`Тела = счёт − хэдшоты. ${BODY_TP_LIMIT} тела — автоматическое ТП`}
@@ -969,7 +969,7 @@ function RosterPanel({ zaruba: z }: { zaruba: ZarubaManageState }) {
         Игроки записываются автоматически, когда ты вводишь их имена. Нажми на
         название гильдии — можно исправить ник игрока или убрать его из состава.
         «Сыграл» — провёл комнату в текущем этапе. ×N — побед в комнатах, ТП —
-        технические поражения. Один игрок — одна комната в этапе.
+        технические поражения. Во втором этапе повторы разрешены до поражения.
       </p>
 
       {editSide && (
@@ -1431,44 +1431,104 @@ type WidgetCardKey = (typeof WIDGET_LIST)[number]["key"];
 
 const WIDGET_ITEM_STYLES = [
   {
+    id: "arena",
+    label: "Арена",
+    color: "#FFDD00",
+    accent: "#FFDD00",
+    bgOpacity: 0.94,
+    borderRadius: 6,
+    borderWidth: 1,
+    glowIntensity: 0.6,
+  },
+  {
+    id: "neon",
     label: "Неон",
     color: "#00E5CF",
     accent: "#00E5CF",
+    bgOpacity: 0.92,
+    borderRadius: 10,
+    borderWidth: 1,
+    glowIntensity: 0.75,
+  },
+  {
+    id: "fire",
+    label: "Пламя",
+    color: "#FF5B39",
+    accent: "#FF5B39",
+    bgOpacity: 0.97,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    glowIntensity: 0.55,
+  },
+  {
+    id: "glass",
+    label: "Стекло",
+    color: "#DCEEFF",
+    accent: "#DCEEFF",
+    bgOpacity: 0.64,
+    borderRadius: 12,
+    borderWidth: 1,
+    glowIntensity: 0.35,
+  },
+  {
+    id: "champion",
+    label: "Чемпион",
+    color: "#FFD45C",
+    accent: "#FFD45C",
+    bgOpacity: 0.96,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    glowIntensity: 0.7,
+  },
+  {
+    id: "violet",
+    label: "Астрал",
+    color: "#B078FF",
+    accent: "#B078FF",
+    bgOpacity: 0.94,
+    borderRadius: 9,
+    borderWidth: 1,
+    glowIntensity: 0.6,
+  },
+  {
+    id: "blood",
+    label: "Кровь",
+    color: "#FF1744",
+    accent: "#FF1744",
+    bgOpacity: 0.97,
+    borderRadius: 3,
+    borderWidth: 2,
+    glowIntensity: 0.8,
+  },
+  {
+    id: "matrix",
+    label: "Матрица",
+    color: "#00FF41",
+    accent: "#00FF41",
+    bgOpacity: 0.96,
+    borderRadius: 2,
+    borderWidth: 1,
+    glowIntensity: 0.9,
+  },
+  {
+    id: "ice",
+    label: "Лёд",
+    color: "#7DD8FF",
+    accent: "#7DD8FF",
     bgOpacity: 0.9,
     borderRadius: 14,
     borderWidth: 1,
-    glowIntensity: 1.2,
-    anim: "glow" as const,
+    glowIntensity: 0.65,
   },
   {
-    label: "Огонь",
-    color: "#FF3547",
-    accent: "#FF3547",
+    id: "gold",
+    label: "Золото",
+    color: "#FFB800",
+    accent: "#FFB800",
     bgOpacity: 0.97,
-    borderRadius: 2,
+    borderRadius: 5,
     borderWidth: 2,
-    glowIntensity: 0.8,
-    anim: "flash" as const,
-  },
-  {
-    label: "Стекло",
-    color: "#EAF6FF",
-    accent: "#EAF6FF",
-    bgOpacity: 0.58,
-    borderRadius: 16,
-    borderWidth: 1,
-    glowIntensity: 0.3,
-    anim: "fade" as const,
-  },
-  {
-    label: "Чемпион",
-    color: "#FFD400",
-    accent: "#FFD400",
-    bgOpacity: 0.95,
-    borderRadius: 4,
-    borderWidth: 1,
-    glowIntensity: 0.9,
-    anim: "bounce" as const,
+    glowIntensity: 1.0,
   },
 ] as const;
 
@@ -1486,13 +1546,13 @@ const WIDGET_EST: Record<WidgetCardKey, { w: number; h: number }> = {
 
 /** Дефолтная раскладка (должна совпадать с DEF в route.ts виджета). */
 const WIDGET_DEF: Record<WidgetCardKey, WidgetLayoutItem> = {
-  guildA: { x: 2.5, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  guildB: { x: 66.7, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  score: { x: 40.8, y: 4.6, ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  playerA: { x: 2.5, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  rounds: { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  anim: { x: 0, y: 0, ws: 1, on: true, w: 0, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  guildA: { x: 2.5, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  guildB: { x: 66.7, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  score: { x: 40.8, y: 4.6, ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  playerA: { x: 2.5, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  rounds: { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
+  anim: { x: 0, y: 0, ws: 1, on: true, w: 0, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
 };
 
 const ANIM_OPTIONS: Array<{ v: WidgetAnimStyle; label: string }> = [
@@ -1537,31 +1597,63 @@ const WIDGET_THEMES = [
     description: "Фирменный жёлтый",
     accent: "#FFDD00",
     bg: "#050609",
-    style: { borderRadius: 4, borderWidth: 1, bgOpacity: 0.96, glowIntensity: 0.45, anim: "default" as const },
+    style: { skin: "arena" as const, borderRadius: 4, borderWidth: 1, bgOpacity: 0.96, glowIntensity: 0.45, anim: "default" as const },
   },
   {
     id: "neon",
     label: "Неон",
-    description: "Бирюза и свечение",
+    description: "Бирюза, сетка и пульс",
     accent: "#00E5CF",
     bg: "#061016",
-    style: { borderRadius: 14, borderWidth: 1, bgOpacity: 0.9, glowIntensity: 1.15, anim: "glow" as const },
+    style: { skin: "neon" as const, borderRadius: 14, borderWidth: 1, bgOpacity: 0.9, glowIntensity: 1.15, anim: "glow" as const },
   },
   {
     id: "fire",
-    label: "Огонь",
-    description: "Красный турнирный",
+    label: "Пламя",
+    description: "Жар, огненный край",
     accent: "#FF4B24",
     bg: "#140806",
-    style: { borderRadius: 2, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 0.7, anim: "flash" as const },
+    style: { skin: "fire" as const, borderRadius: 2, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 0.7, anim: "flash" as const },
   },
   {
     id: "violet",
-    label: "Виолет",
-    description: "Фиолетовый киберспорт",
+    label: "Астрал",
+    description: "Фиолетовый контур",
     accent: "#B078FF",
     bg: "#0C0618",
-    style: { borderRadius: 12, borderWidth: 1, bgOpacity: 0.92, glowIntensity: 0.9, anim: "glow" as const },
+    style: { skin: "violet" as const, borderRadius: 12, borderWidth: 1, bgOpacity: 0.92, glowIntensity: 0.9, anim: "glow" as const },
+  },
+  {
+    id: "blood",
+    label: "Кровь",
+    description: "Агрессивный красный",
+    accent: "#FF1744",
+    bg: "#120208",
+    style: { skin: "blood" as const, borderRadius: 3, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 0.8, anim: "flash" as const },
+  },
+  {
+    id: "matrix",
+    label: "Матрица",
+    description: "Зелёный код, дождь символов",
+    accent: "#00FF41",
+    bg: "#020D04",
+    style: { skin: "matrix" as const, borderRadius: 2, borderWidth: 1, bgOpacity: 0.96, glowIntensity: 0.9, anim: "glow" as const },
+  },
+  {
+    id: "ice",
+    label: "Лёд",
+    description: "Морозный иней и блик",
+    accent: "#7DD8FF",
+    bg: "#060E18",
+    style: { skin: "ice" as const, borderRadius: 14, borderWidth: 1, bgOpacity: 0.9, glowIntensity: 0.65, anim: "glow" as const },
+  },
+  {
+    id: "gold",
+    label: "Золото",
+    description: "Чемпионский блеск",
+    accent: "#FFB800",
+    bg: "#100A00",
+    style: { skin: "gold" as const, borderRadius: 5, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 1.0, anim: "glow" as const },
   },
   {
     id: "clean",
@@ -1569,7 +1661,7 @@ const WIDGET_THEMES = [
     description: "Спокойный и строгий",
     accent: "#E9EDF2",
     bg: "#101216",
-    style: { borderRadius: 3, borderWidth: 1, bgOpacity: 0.98, glowIntensity: 0, anim: "fade" as const },
+    style: { skin: "glass" as const, borderRadius: 3, borderWidth: 1, bgOpacity: 0.98, glowIntensity: 0, anim: "fade" as const },
   },
 ] as const;
 
@@ -1646,7 +1738,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [advancedKey, setAdvancedKey] = useState<WidgetCardKey | null>(null);
   const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => defaultWidgetCfg());
-  const [openWidget, setOpenWidget] = useState<WidgetCardKey | null>("anim");
+  const [openWidget, setOpenWidget] = useState<WidgetCardKey | null>("playerA");
   const [idle, setIdle] = useState<WidgetIdleData>({
     guildA: "",
     guildB: "",
@@ -1830,6 +1922,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
       zoom: src.zoom,
       bgOpacity: src.bgOpacity,
       accent: src.accent,
+      skin: src.skin,
       borderWidth: src.borderWidth,
       borderRadius: src.borderRadius,
       glowIntensity: src.glowIntensity,
@@ -2050,23 +2143,14 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                   )}
                 >
                   <span
-                    className="flex h-8 w-10 shrink-0 items-center justify-center rounded border"
-                    style={{
-                      backgroundColor: theme.bg,
-                      borderColor: theme.accent,
-                      borderRadius: theme.style.borderRadius,
-                    }}
+                    className={`widget-skin-preview widget-skin-preview--${theme.style.skin} widget-theme-swatch`}
+                    aria-hidden="true"
                   >
-                    <span
-                      className="h-1 w-5 rounded-full"
-                      style={{
-                        backgroundColor: theme.accent,
-                        boxShadow:
-                          theme.style.glowIntensity > 0
-                            ? `0 0 8px ${theme.accent}`
-                            : "none",
-                      }}
-                    />
+                    <span className="widget-skin-preview__label">FFCL</span>
+                    <span className="widget-skin-preview__score">
+                      <b>4</b><i>:</i><b>2</b>
+                    </span>
+                    <span className="widget-skin-preview__meter" />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[11px] font-semibold">{theme.label}</span>
@@ -2317,41 +2401,69 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                 </summary>
 
                 <div className="space-y-3 border-t border-border px-3 py-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Стиль элемента
-                    </span>
-                    {WIDGET_ITEM_STYLES.map((style) => (
-                      <button
-                        key={style.label}
-                        type="button"
-                        onClick={() =>
-                          setItem(
-                            key,
-                            {
-                              accent: style.accent,
-                              bgOpacity: style.bgOpacity,
-                              borderRadius: style.borderRadius,
-                              borderWidth: style.borderWidth,
-                              glowIntensity: style.glowIntensity,
-                              anim: style.anim,
-                            },
-                            true,
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-1 text-[10px] font-semibold transition-colors hover:border-foreground/50 hover:bg-accent"
-                      >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{
-                            backgroundColor: style.color,
-                            boxShadow: `0 0 7px ${style.color}`,
-                          }}
-                        />
-                        {style.label}
-                      </button>
-                    ))}
-                  </div>
+                  {key !== "anim" ? (
+                    <div className="space-y-2">
+                      <div>
+                        <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                          Визуальный стиль этой карточки
+                        </Label>
+                        <p className="mt-0.5 text-[10px] text-muted-foreground">
+                          У каждого варианта своя форма, фактура и поведение подсветки — только у выбранного элемента.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {WIDGET_ITEM_STYLES.map((style) => (
+                          <button
+                            key={style.id}
+                            type="button"
+                            aria-pressed={it.skin === style.id}
+                            onClick={() =>
+                              setItem(
+                                key,
+                                {
+                                  skin: style.id,
+                                  accent: style.accent,
+                                  bgOpacity: style.bgOpacity,
+                                  borderRadius: style.borderRadius,
+                                  borderWidth: style.borderWidth,
+                                  glowIntensity: style.glowIntensity,
+                                },
+                                true,
+                              )
+                            }
+                            className={cn(
+                              "group flex flex-col gap-1.5 rounded-md border p-1.5 text-left transition-colors",
+                              it.skin === style.id
+                                ? "border-foreground/70 bg-accent"
+                                : "border-border hover:border-foreground/40",
+                            )}
+                          >
+                            <span
+                              className={`widget-skin-preview widget-skin-preview--${style.id}`}
+                              aria-hidden="true"
+                            >
+                              <span className="widget-skin-preview__label">FFCL · LIVE</span>
+                              <span className="widget-skin-preview__score">
+                                <b>4</b><i>:</i><b>2</b>
+                              </span>
+                              <span className="widget-skin-preview__meter" />
+                            </span>
+                            <span className="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: style.color }}
+                              />
+                              {style.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">
+                      Экран победы занимает всю сцену, поэтому карточечная рамка к нему не применяется.
+                    </p>
+                  )}
 
                   {key !== "anim" ? (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
