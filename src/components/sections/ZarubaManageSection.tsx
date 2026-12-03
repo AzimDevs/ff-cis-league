@@ -530,6 +530,7 @@ function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
   const toastError = useToastError();
   const [nameA, setNameA] = useState("");
   const [nameB, setNameB] = useState("");
+  const [confirmNoShow, setConfirmNoShow] = useState<"A" | "B" | null>(null);
 
   const ready = Boolean(nameA.trim() && nameB.trim());
 
@@ -548,6 +549,26 @@ function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
           setNameA("");
           setNameB("");
         },
+      },
+    );
+  }
+
+  function giveNoShow(side: "A" | "B") {
+    if (confirmNoShow !== side) {
+      setConfirmNoShow(side);
+      return;
+    }
+    const presentNickname = (side === "A" ? nameB : nameA).trim();
+    action.mutate(
+      {
+        zarubaId: z.id,
+        action: "no-show",
+        side,
+        ...(presentNickname ? { presentNickname } : {}),
+      },
+      {
+        onError: (e) => toastError(e, "Не удалось засчитать неявку"),
+        onSuccess: () => setConfirmNoShow(null),
       },
     );
   }
@@ -605,11 +626,54 @@ function PickPlayers({ zaruba: z }: { zaruba: ZarubaManageState }) {
           {action.isPending ? "Открываем..." : "Открыть комнату"}
         </Button>
 
+        {z.stage === 1 && (
+          <div className="space-y-2 rounded-md border border-border/70 bg-black/20 p-3">
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              Укажи ник явившегося игрока в поле его стороны, если он известен. В истории
+              он будет победителем по ТП со счётом 4:0; имя неявившегося не требуется.
+              ЭЛО и личные победы/поражения не меняются.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                ["A", z.guildA.name, z.guildB.name],
+                ["B", z.guildB.name, z.guildA.name],
+              ] as const).map(([side, absentGuild, winnerGuild]) => {
+                const confirming = confirmNoShow === side;
+                const presentNickname = (side === "A" ? nameB : nameA).trim();
+                return (
+                  <div key={side} className="flex min-w-0 items-center gap-1.5">
+                    <Button
+                      variant={confirming ? "destructive" : "outline"}
+                      className="h-auto min-h-9 min-w-0 flex-1 justify-start whitespace-normal py-2 text-left text-[11px]"
+                      disabled={action.isPending}
+                      onClick={() => giveNoShow(side)}
+                    >
+                      {confirming
+                        ? `Подтвердить ТП${presentNickname ? ` · ${presentNickname}` : ""} · +1 ${winnerGuild}`
+                        : `Неявка: ${absentGuild}`}
+                    </Button>
+                    {confirming && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-9 shrink-0 px-2 text-[11px]"
+                        disabled={action.isPending}
+                        onClick={() => setConfirmNoShow(null)}
+                      >
+                        Отмена
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Карточки создаются автоматически: если игрока ещё нет на платформе,
-          появится новая карточка с нулевой статистикой. На первом и следующих
-          этапах один игрок — одна комната в этапе. Во втором этапе повторные
-          игры разрешены до первого поражения.
+          появится новая карточка с нулевой статистикой. В первом этапе игрок может
+          сыграть одну комнату; во втором — повторно до первого поражения.
         </p>
       </div>
     </Widget>
@@ -1360,11 +1424,13 @@ function RoomsHistory({ zaruba: z }: { zaruba: ZarubaManageState }) {
         <div className="max-h-64 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
           {rooms.map((r) => {
             const aWin = r.winnerSide === "A";
+            const noShow = r.tpReason === "ТП за неявку";
             return (
               <div
                 key={r.id}
                 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border/60 px-4 py-2 text-[12px] last:border-b-0"
               >
+                {noShow && <span className="shrink-0 font-extrabold text-brand">ТП!</span>}
                 <span className="hidden w-12 shrink-0 text-[10px] font-bold uppercase text-muted-foreground/50 sm:block">
                   Этап {r.stage}
                 </span>
@@ -1375,8 +1441,15 @@ function RoomsHistory({ zaruba: z }: { zaruba: ZarubaManageState }) {
                   )}
                 >
                   {r.playerANickname}
-                  {r.tpPlayerId === r.playerAId && <TpHint reason={r.tpReason} />}
+                  {r.tpPlayerId !== null && r.tpPlayerId === r.playerAId && (
+                    <TpHint reason={r.tpReason} />
+                  )}
                 </span>
+                {noShow && !aWin && (
+                  <span className="shrink-0 text-[11px] font-semibold text-brand">
+                    (ТП за неявку)
+                  </span>
+                )}
                 <span className="shrink-0 font-display font-bold tabular-nums">
                   <span className={cn(aWin ? "text-win" : "text-loss")}>{r.scoreA}</span>
                   <span className="text-border-strong">:</span>
@@ -1397,8 +1470,15 @@ function RoomsHistory({ zaruba: z }: { zaruba: ZarubaManageState }) {
                   )}
                 >
                   {r.playerBNickname}
-                  {r.tpPlayerId === r.playerBId && <TpHint reason={r.tpReason} />}
+                  {r.tpPlayerId !== null && r.tpPlayerId === r.playerBId && (
+                    <TpHint reason={r.tpReason} />
+                  )}
                 </span>
+                {noShow && aWin && (
+                  <span className="shrink-0 text-[11px] font-semibold text-brand">
+                    (ТП за неявку)
+                  </span>
+                )}
               </div>
             );
           })}

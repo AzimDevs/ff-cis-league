@@ -76,14 +76,14 @@
   --bg-surface-3: #222222;
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
-  --border-accent: rgba(252, 3, 3, 0.55);
+  --border-accent: rgba(252, 49, 3, 0.55);
   --text-primary: #FFFFFF;
   --text-secondary: #A8B0BB;
   --text-muted: #6E7680;
   --text-on-accent: #0E1113;
-  --accent-primary: #FC0303;
-  --accent-hover: #FF3535;
-  --accent-pressed: #D90000;
+  --accent-primary: #FC3103;
+  --accent-hover: #E02B00;
+  --accent-pressed: #C92700;
   --status-live: #3BC95F;
   --status-warn: #F5A623;
   --status-danger: #FC0303;

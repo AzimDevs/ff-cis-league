@@ -122,12 +122,12 @@ model ZarubaRoom {
   zarubaId   String
   zaruba     Zaruba   @relation(fields: [zarubaId], references: [id], onDelete: Cascade)
   stage      Int      @default(1)
-  playerAId  String
+  playerAId  String?
   playerASnapshot String?
-  playerA    User     @relation("ZarubaRoomA", fields: [playerAId], references: [id], onDelete: Cascade)
-  playerBId  String
+  playerA    User?    @relation("ZarubaRoomA", fields: [playerAId], references: [id], onDelete: Cascade)
+  playerBId  String?
   playerBSnapshot String?
-  playerB    User     @relation("ZarubaRoomB", fields: [playerBId], references: [id], onDelete: Cascade)
+  playerB    User?    @relation("ZarubaRoomB", fields: [playerBId], references: [id], onDelete: Cascade)
   scoreA     Int      @default(0)
   scoreB     Int      @default(0)
   hsA        Int      @default(0)

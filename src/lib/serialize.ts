@@ -1,11 +1,11 @@
 // Server-only serializers for API responses.
 import { db } from '@/lib/db'
-import { getLevel, winrate } from '@/lib/elo'
+import { displayElo, getLevel, RANKING_MIN_ELO, STARTING_ELO, winrate } from '@/lib/elo'
 import type { GuildBrief, PublicUser, Role } from '@/lib/types'
 
 export async function getTopRankMap(): Promise<Map<string, number>> {
   const top = await db.user.findMany({
-    where: { role: { not: 'ADMIN' } },
+    where: { role: { not: 'ADMIN' }, elo: { gte: STARTING_ELO + RANKING_MIN_ELO } },
     orderBy: [{ elo: 'desc' }, { wins: 'desc' }, { winStreak: 'desc' }, { nickname: 'asc' }],
     take: 100,
     select: { id: true },
@@ -48,15 +48,16 @@ export function toPublicUser(user: UserLike, rankMap: Map<string, number>): Publ
   const guild: GuildBrief | null = user.guild
     ? { id: user.guild.id, name: user.guild.name }
     : null
+  const elo = displayElo(user.elo)
   return {
     ...profile,
     role: user.role as Exclude<Role, 'ADMIN'>,
     wins: user.wins,
     losses: user.losses,
-    elo: user.elo,
+    elo,
     winStreak: user.winStreak,
     headshots: user.headshots ?? 0,
-    level: getLevel(user.elo),
+    level: getLevel(elo),
     winrate: winrate(user.wins, user.losses),
     rank: rankMap.get(user.id) ?? null,
     guild,

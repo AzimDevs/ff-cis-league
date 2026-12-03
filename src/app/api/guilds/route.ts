@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getLevel, winrate } from '@/lib/elo'
+import { displayElo, getLevel, winrate } from '@/lib/elo'
 import { getTopRankMap } from '@/lib/serialize'
 import { guildZarubaStats } from '@/lib/zaruba'
 import type { GuildCard, GuildMemberCard, Role } from '@/lib/types'
@@ -27,11 +27,11 @@ export async function GET() {
         id: m.id,
         nickname: m.nickname,
         role: m.role as Role,
-        elo: m.elo,
+        elo: displayElo(m.elo),
         wins: m.wins,
         losses: m.losses,
         winStreak: m.winStreak,
-        level: getLevel(m.elo),
+        level: getLevel(displayElo(m.elo)),
         winrate: winrate(m.wins, m.losses),
         rank: rankMap.get(m.id) ?? null,
         hasAvatar: m.hasAvatar,

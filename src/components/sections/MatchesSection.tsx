@@ -278,32 +278,52 @@ function ZarubaCard({ zaruba: z }: { zaruba: ZarubaHistoryEntry }) {
 function RoomRow({ room }: { room: ZarubaRoomRow }) {
   const openPlayer = useUiStore((s) => s.openPlayer);
 
+  const playerAId = room.playerAId;
+  const playerBId = room.playerBId;
   const aWin = room.winnerSide === "A";
-  const aTp = room.tpPlayerId === room.playerAId;
-  const bTp = room.tpPlayerId === room.playerBId;
+  const aTp = room.tpPlayerId !== null && room.tpPlayerId === room.playerAId;
+  const bTp = room.tpPlayerId !== null && room.tpPlayerId === room.playerBId;
+  const noShow = room.tpReason === "ТП за неявку";
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/60 px-4 py-2 text-[12.5px] last:border-b-0">
+      {noShow && <span className="shrink-0 font-extrabold text-brand">ТП!</span>}
       <span className="hidden w-14 shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/50 sm:block">
         {room.stage} этап
       </span>
 
-      <button
-        type="button"
-        onClick={() => openPlayer(room.playerAId)}
-        className="min-w-0 max-w-full truncate text-left transition-opacity hover:opacity-75"
-        title={`Открыть профиль ${room.playerANickname}`}
-      >
+      {playerAId ? (
+        <button
+          type="button"
+          onClick={() => openPlayer(playerAId)}
+          className="min-w-0 max-w-full truncate text-left transition-opacity hover:opacity-75"
+          title={`Открыть профиль ${room.playerANickname}`}
+        >
+          <span
+            className={cn(
+              "font-display font-bold",
+              aWin ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {room.playerANickname}
+          </span>
+          {aTp && <TpMark reason={room.tpReason} />}
+        </button>
+      ) : (
         <span
           className={cn(
-            "font-display font-bold",
+            "min-w-0 max-w-full truncate font-display font-bold",
             aWin ? "text-foreground" : "text-muted-foreground",
           )}
         >
           {room.playerANickname}
         </span>
-        {aTp && <TpMark reason={room.tpReason} />}
-      </button>
+      )}
+      {noShow && !aWin && (
+        <span className="shrink-0 text-[11px] font-semibold text-brand">
+          (ТП за неявку)
+        </span>
+      )}
 
       <span className="shrink-0 font-display text-[12px] font-bold tabular-nums">
         <span className={cn("px-1", aWin ? "text-win" : "text-loss")}>{room.scoreA}</span>
@@ -311,22 +331,38 @@ function RoomRow({ room }: { room: ZarubaRoomRow }) {
         <span className={cn("px-1", !aWin ? "text-win" : "text-loss")}>{room.scoreB}</span>
       </span>
 
-      <button
-        type="button"
-        onClick={() => openPlayer(room.playerBId)}
-        className="min-w-0 max-w-full truncate text-left transition-opacity hover:opacity-75"
-        title={`Открыть профиль ${room.playerBNickname}`}
-      >
+      {playerBId ? (
+        <button
+          type="button"
+          onClick={() => openPlayer(playerBId)}
+          className="min-w-0 max-w-full truncate text-left transition-opacity hover:opacity-75"
+          title={`Открыть профиль ${room.playerBNickname}`}
+        >
+          <span
+            className={cn(
+              "font-display font-bold",
+              !aWin ? "text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {room.playerBNickname}
+          </span>
+          {bTp && <TpMark reason={room.tpReason} />}
+        </button>
+      ) : (
         <span
           className={cn(
-            "font-display font-bold",
+            "min-w-0 max-w-full truncate font-display font-bold",
             !aWin ? "text-foreground" : "text-muted-foreground",
           )}
         >
           {room.playerBNickname}
         </span>
-        {bTp && <TpMark reason={room.tpReason} />}
-      </button>
+      )}
+      {noShow && aWin && (
+        <span className="shrink-0 text-[11px] font-semibold text-brand">
+          (ТП за неявку)
+        </span>
+      )}
     </div>
   );
 }

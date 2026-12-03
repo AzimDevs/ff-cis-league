@@ -379,7 +379,7 @@ export interface ZarubaState {
   }
   lastRoom: {
     id: string
-    winnerId: string
+    winnerId: string | null
     winnerNickname: string
     tpPlayerId: string | null
     tpReason: string | null
@@ -412,9 +412,9 @@ export interface ZarubaManagePlayer {
 export interface ZarubaRoomRow {
   id: string
   stage: number
-  playerAId: string
+  playerAId: string | null
   playerANickname: string
-  playerBId: string
+  playerBId: string | null
   playerBNickname: string
   scoreA: number
   scoreB: number

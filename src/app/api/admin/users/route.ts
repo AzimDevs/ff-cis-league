@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { hashPassword, requireAdmin } from '@/lib/auth'
 import { getTopRankMap, toPublicUser } from '@/lib/serialize'
+import { storedElo } from '@/lib/elo'
 import { isPlayerPlatform } from '@/lib/platform'
 import { isValidCountryCode } from '@/lib/countries'
 import { validateNickname, validatePassword } from '@/lib/validation'
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest) {
     if (!Number.isInteger(body.elo) || body.elo < 0 || body.elo > 10_000) {
       return NextResponse.json({ error: 'ЭЛО должно быть целым числом 0-10000' }, { status: 400 })
     }
-    stats.elo = body.elo
+    stats.elo = storedElo(body.elo)
   }
   if (role !== 'ADMIN' && body.winStreak !== undefined) {
     if (!Number.isInteger(body.winStreak) || body.winStreak < 0 || body.winStreak > 10_000) {
@@ -219,7 +220,7 @@ export async function PATCH(req: NextRequest) {
     if (!Number.isInteger(body.elo) || body.elo < 0 || body.elo > 10_000) {
       return NextResponse.json({ error: 'ЭЛО должно быть целым числом 0-10000' }, { status: 400 })
     }
-    data.elo = body.elo
+    data.elo = storedElo(body.elo)
   }
   if (nextRole !== 'ADMIN' && body.winStreak !== undefined) {
     if (!Number.isInteger(body.winStreak) || body.winStreak < 0 || body.winStreak > 10_000) {

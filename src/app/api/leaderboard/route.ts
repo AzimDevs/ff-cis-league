@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getLevel, winrate } from '@/lib/elo'
+import { displayElo, getLevel, RANKING_MIN_ELO, STARTING_ELO, winrate } from '@/lib/elo'
 import type { LeaderboardPlayer, Role } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const top = await db.user.findMany({
-    where: { role: { not: 'ADMIN' } },
+    where: { role: { not: 'ADMIN' }, elo: { gte: STARTING_ELO + RANKING_MIN_ELO } },
     orderBy: [{ elo: 'desc' }, { wins: 'desc' }, { winStreak: 'desc' }, { nickname: 'asc' }],
     take: 100,
     select: {
@@ -23,21 +23,24 @@ export async function GET() {
       verified: true,
     },
   })
-  const players: LeaderboardPlayer[] = top.map((u, i) => ({
-    id: u.id,
-    rank: i + 1,
-    nickname: u.nickname,
-    role: u.role as Role,
-    elo: u.elo,
-    wins: u.wins,
-    losses: u.losses,
-    winStreak: u.winStreak,
-    level: getLevel(u.elo),
-    winrate: winrate(u.wins, u.losses),
-    hasAvatar: u.hasAvatar,
-    country: u.country,
-    verified: u.verified,
-  }))
+  const players: LeaderboardPlayer[] = top.map((u, i) => {
+    const elo = displayElo(u.elo)
+    return {
+      id: u.id,
+      rank: i + 1,
+      nickname: u.nickname,
+      role: u.role as Role,
+      elo,
+      wins: u.wins,
+      losses: u.losses,
+      winStreak: u.winStreak,
+      level: getLevel(elo),
+      winrate: winrate(u.wins, u.losses),
+      hasAvatar: u.hasAvatar,
+      country: u.country,
+      verified: u.verified,
+    }
+  })
   return NextResponse.json(
     { players },
     {

@@ -180,6 +180,7 @@ export type ZarubaRoomAction =
   /** Ручная правка счётчика хэдшотов открытой комнаты. */
   | { action: "hs"; side: ZarubaSide; delta: 1 | -1 }
   | { action: "tp"; playerId: string; reason: string; points: 1 | 2 }
+  | { action: "no-show"; side: ZarubaSide; presentNickname?: string }
   | { action: "revert" };
 
 /** Live zaruba with rosters/rooms — manage tab, staff only. */

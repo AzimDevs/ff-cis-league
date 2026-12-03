@@ -1,6 +1,17 @@
 // ELO / level system. Shared client + server.
 
-export const LEVEL_THRESHOLDS = [800, 950, 1100, 1250, 1400, 1550, 1700, 1850, 2000, 2100]
+export const STARTING_ELO = 800
+export const RANKING_MIN_ELO = 100
+
+export function displayElo(elo: number): number {
+  return Math.max(0, Math.round(elo - STARTING_ELO))
+}
+
+export function storedElo(elo: number): number {
+  return Math.max(0, Math.round(elo)) + STARTING_ELO
+}
+
+export const LEVEL_THRESHOLDS = [0, 150, 300, 450, 600, 750, 900, 1050, 1200, 1300]
 
 export function getLevel(elo: number): number {
   let level = 1
@@ -36,7 +47,7 @@ export interface LevelBadgeStyle {
  */
 const LEVEL_ACCENT = [
   '#9CA3AF', '#22DD55', '#22DD55', '#FFDD00', '#FFDD00',
-  '#FFDD00', '#FFDD00', '#FF7A00', '#FF7A00', '#FF2E3E',
+  '#FFDD00', '#FFDD00', '#FF7A00', '#FF7A00', '#FC3103',
 ]
 
 export function levelAccent(level: number): string {
@@ -56,7 +67,7 @@ export function levelBadgeStyle(level: number): LevelBadgeStyle {
 const RANK_GOLD = '#FFD400'
 const RANK_SILVER = '#EAF5FF'
 const RANK_BRONZE = '#FF5A1F'
-const RANK_RED = '#FF003B'
+const RANK_RED = '#FC3103'
 
 export function rankBadgeStyle(rank: number): LevelBadgeStyle {
   const r = Math.max(1, Math.round(rank))

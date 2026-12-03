@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { Prisma, type Zaruba as DbZaruba } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword, type SessionUser } from "@/lib/auth";
-import { getLevel, eloDeltaForMatch, winrate } from "@/lib/elo";
+import { displayElo, getLevel, eloDeltaForMatch, winrate } from "@/lib/elo";
 import { getTopRankMap } from "@/lib/serialize";
 import {
   BODY_TP_LIMIT,
@@ -400,10 +400,11 @@ export async function guildWidgetCard(guildId: string): Promise<WidgetGuildCard>
   }
 
   const members = guild?.members ?? [];
-  const avgElo =
+  const storedAvgElo =
     members.length > 0
       ? Math.round(members.reduce((s, m) => s + m.elo, 0) / members.length)
       : 0;
+  const avgElo = displayElo(storedAvgElo);
 
   return {
     id: guildId,
@@ -456,13 +457,13 @@ async function playerWidgetCard(
     elo += e.won ? -e.delta : e.delta;
     series.unshift(elo);
   }
-  const eloHistory = series.slice(-11);
+  const eloHistory = series.slice(-11).map(displayElo);
 
   return {
     id: user.id,
     nickname: user.nickname,
-    elo: user.elo,
-    level: getLevel(user.elo),
+    elo: displayElo(user.elo),
+    level: getLevel(displayElo(user.elo)),
     winrate: winrate(user.wins, user.losses),
     wins: user.wins,
     losses: user.losses,
@@ -482,9 +483,9 @@ async function playerWidgetCard(
 function roomRow(r: {
   id: string;
   stage: number;
-  playerAId: string;
+  playerAId: string | null;
   playerASnapshot: string | null;
-  playerBId: string;
+  playerBId: string | null;
   playerBSnapshot: string | null;
   scoreA: number;
   scoreB: number;
@@ -494,16 +495,22 @@ function roomRow(r: {
   tpPlayerId: string | null;
   tpReason: string | null;
   createdAt: Date;
-  playerA: { nickname: string };
-  playerB: { nickname: string };
+  playerA: { nickname: string } | null;
+  playerB: { nickname: string } | null;
 }): ZarubaRoomRow {
+  const noShow = r.tpReason === "ТП за неявку";
+  const nickname = (snapshot: string | null, player: { nickname: string } | null) => {
+    const name = (snapshot?.trim() ? snapshot : player?.nickname ?? "").trim();
+    if (!noShow) return name;
+    return name.replace(/^ТП(?:\s*[·!]\s*)?/i, "").trim() || player?.nickname?.trim() || "?";
+  };
   return {
     id: r.id,
     stage: r.stage,
     playerAId: r.playerAId,
-    playerANickname: r.playerASnapshot ?? r.playerA.nickname,
+    playerANickname: nickname(r.playerASnapshot, r.playerA),
     playerBId: r.playerBId,
-    playerBNickname: r.playerBSnapshot ?? r.playerB.nickname,
+    playerBNickname: nickname(r.playerBSnapshot, r.playerB),
     scoreA: r.scoreA,
     scoreB: r.scoreB,
     hsA: r.hsA,
@@ -554,6 +561,8 @@ async function widgetState(z: {
         createdAt: true,
         playerAId: true,
         playerBId: true,
+        playerASnapshot: true,
+        playerBSnapshot: true,
         playerA: { select: { nickname: true } },
         playerB: { select: { nickname: true } },
       },
@@ -610,8 +619,8 @@ async function widgetState(z: {
               lastRoom.winnerSide === "A" ? lastRoom.playerAId : lastRoom.playerBId,
             winnerNickname:
               lastRoom.winnerSide === "A"
-                ? lastRoom.playerA.nickname
-                : lastRoom.playerB.nickname,
+                ? (lastRoom.playerA?.nickname ?? lastRoom.playerASnapshot ?? "ТП").replace(/^ТП(?:\s*[·!]\s*)?/i, "") || "?"
+                : (lastRoom.playerB?.nickname ?? lastRoom.playerBSnapshot ?? "ТП").replace(/^ТП(?:\s*[·!]\s*)?/i, "") || "?",
             tpPlayerId: lastRoom.tpPlayerId,
             tpReason: lastRoom.tpReason,
             endedAt: lastRoom.createdAt.toISOString(),
@@ -680,7 +689,7 @@ export async function getZarubaManageState(zarubaId: string): Promise<ZarubaMana
     id: p.id,
     userId: p.userId,
     nickname: p.user.nickname,
-    elo: p.user.elo,
+    elo: displayElo(p.user.elo),
     side: (p.side === "B" ? "B" : "A") as ZarubaSide,
     playedStage: p.playedStage,
     roomsWon: p.roomsWon,
@@ -1176,6 +1185,123 @@ export async function giveTp(
   );
 }
 
+/** Record a stage-one 4:0 team forfeit without changing personal ELO or match totals. */
+export async function giveNoShowTp(
+  zarubaId: string,
+  missingSide: ZarubaSide,
+  presentNickname?: string,
+): Promise<void> {
+  const z = await loadLive(zarubaId);
+  if (z.stage !== 1) {
+    throw new Error("ТП за неявку доступно только в первом этапе");
+  }
+  if (z.roomOpenedAt || z.roomPlayerAId || z.roomPlayerBId) {
+    throw new Error("Сначала заверши открытую комнату");
+  }
+
+  const winnerSide: ZarubaSide = missingSide === "A" ? "B" : "A";
+  const cleanedPresentName = presentNickname?.trim()
+    ? cleanName(presentNickname, "Имя игрока", 2, 24)
+    : null;
+  const presentPlayer = cleanedPresentName
+    ? await findOrCreatePlayer(cleanedPresentName)
+    : null;
+
+  if (presentPlayer) {
+    const roster = await db.zarubaPlayer.findUnique({
+      where: { zarubaId_userId: { zarubaId, userId: presentPlayer.id } },
+    });
+    const rosterSide: ZarubaSide = roster?.side === "B" ? "B" : "A";
+    if (roster && rosterSide !== winnerSide) {
+      throw new Error("Этот игрок уже выступает за другую гильдию в этой зарубе");
+    }
+    if (roster && roster.playedStage >= z.stage) {
+      throw new Error(`${presentPlayer.nickname} уже сыграл в этом этапе — жди следующего`);
+    }
+  }
+
+  const newScoreA = z.scoreA + Number(winnerSide === "A");
+  const newScoreB = z.scoreB + Number(winnerSide === "B");
+
+  await db.$transaction(async (tx) => {
+    await tx.zarubaRoom.create({
+      data: {
+        zarubaId,
+        stage: z.stage,
+        playerAId: winnerSide === "A" ? presentPlayer?.id ?? null : null,
+        playerASnapshot:
+          winnerSide === "A"
+            ? presentPlayer
+              ? `ТП · ${presentPlayer.nickname}`
+              : "ТП"
+            : "",
+        playerBId: winnerSide === "B" ? presentPlayer?.id ?? null : null,
+        playerBSnapshot:
+          winnerSide === "B"
+            ? presentPlayer
+              ? `ТП · ${presentPlayer.nickname}`
+              : "ТП"
+            : "",
+        scoreA: winnerSide === "A" ? ROOM_WIN_SCORE : 0,
+        scoreB: winnerSide === "B" ? ROOM_WIN_SCORE : 0,
+        hsA: 0,
+        hsB: 0,
+        winnerSide,
+        tpReason: "ТП за неявку",
+      },
+    });
+
+    if (presentPlayer) {
+      await tx.zarubaPlayer.upsert({
+        where: { zarubaId_userId: { zarubaId, userId: presentPlayer.id } },
+        create: {
+          zarubaId,
+          userId: presentPlayer.id,
+          side: winnerSide,
+          playedStage: z.stage,
+          roomsWon: 1,
+        },
+        update: {
+          playedStage: z.stage,
+          roomsWon: { increment: 1 },
+        },
+      });
+    }
+
+    if (newScoreA >= z.format || newScoreB >= z.format) {
+      await tx.zaruba.update({
+        where: { id: zarubaId },
+        data: {
+          scoreA: newScoreA,
+          scoreB: newScoreB,
+          status: "finished",
+          winnerGuildId: winnerSide === "A" ? z.guildAId : z.guildBId,
+        },
+      });
+      await createZarubaFinishNews(tx, {
+        winnerGuildId: winnerSide === "A" ? z.guildAId : z.guildBId,
+        loserGuildId: winnerSide === "A" ? z.guildBId : z.guildAId,
+        wScore: winnerSide === "A" ? newScoreA : newScoreB,
+        lScore: winnerSide === "A" ? newScoreB : newScoreA,
+        format: z.format,
+        streamUrl: z.streamUrl,
+      });
+      return;
+    }
+
+    const half = z.format / 2;
+    const stageDone = newScoreA === half && newScoreB === half;
+    await tx.zaruba.update({
+      where: { id: zarubaId },
+      data: {
+        scoreA: newScoreA,
+        scoreB: newScoreB,
+        ...(stageDone ? { stage: { increment: 1 } } : {}),
+      },
+    });
+  });
+}
+
 /**
  * Undo the last completed room: guild score, room row, ELO, streaks and
  * win/loss counters all roll back. A zaruba finished by this room reopens.
@@ -1195,7 +1321,7 @@ export async function revertLastRoom(zarubaId: string): Promise<void> {
 
   await db.$transaction(async (tx) => {
     // Restore the players' ELO / streaks / counters from the linked match.
-    if (room.matchId) {
+    if (room.matchId && winnerId && loserId) {
       const match = await tx.match.findUnique({ where: { id: room.matchId } });
       if (match) {
         const [w, l] = await Promise.all([
@@ -1227,8 +1353,12 @@ export async function revertLastRoom(zarubaId: string): Promise<void> {
     // Хэдшоты комнаты тоже откатываются из карточек игроков (не ниже нуля).
     if (room.hsA > 0 || room.hsB > 0) {
       const [playerA, playerB] = await Promise.all([
-        tx.user.findUnique({ where: { id: room.playerAId }, select: { id: true, headshots: true } }),
-        tx.user.findUnique({ where: { id: room.playerBId }, select: { id: true, headshots: true } }),
+        room.playerAId
+          ? tx.user.findUnique({ where: { id: room.playerAId }, select: { id: true, headshots: true } })
+          : null,
+        room.playerBId
+          ? tx.user.findUnique({ where: { id: room.playerBId }, select: { id: true, headshots: true } })
+          : null,
       ]);
       if (playerA) {
         await tx.user.update({
@@ -1245,8 +1375,8 @@ export async function revertLastRoom(zarubaId: string): Promise<void> {
     }
 
     const [winnerRow, loserRow] = await Promise.all([
-      tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: winnerId } }),
-      tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: loserId } }),
+      winnerId ? tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: winnerId } }) : null,
+      loserId ? tx.zarubaPlayer.findFirst({ where: { zarubaId, userId: loserId } }) : null,
     ]);
     // The room was the latest play of both participants: rolling it back makes
     // them eligible for its stage again (playedStage < room.stage).
@@ -1348,7 +1478,7 @@ async function createZarubaFinishNews(
   const wName = wG?.name ?? "Гильдия";
   const lName = lG?.name ?? "Гильдия";
   const avg = (arr: Array<{ elo: number }>) =>
-    arr.length ? Math.round(arr.reduce((s, m) => s + m.elo, 0) / arr.length) : 0;
+    arr.length ? displayElo(Math.round(arr.reduce((s, m) => s + m.elo, 0) / arr.length)) : 0;
   const wElo = avg(wG?.members ?? []);
   const lElo = avg(lG?.members ?? []);
 
@@ -1546,8 +1676,8 @@ export async function getZarubaHistory(limit = 30): Promise<ZarubaHistoryEntry[]
 
 type HistoricalRoomForRollback = {
   id: string;
-  playerAId: string;
-  playerBId: string;
+  playerAId: string | null;
+  playerBId: string | null;
   hsA: number;
   hsB: number;
   matchId: string | null;
@@ -1583,8 +1713,8 @@ async function rollbackHistoricalRooms(
     loser.elo += match.eloDelta;
   }
   for (const room of rooms) {
-    getChange(room.playerAId).headshots += room.hsA;
-    getChange(room.playerBId).headshots += room.hsB;
+    if (room.playerAId) getChange(room.playerAId).headshots += room.hsA;
+    if (room.playerBId) getChange(room.playerBId).headshots += room.hsB;
   }
 
   const userIds = [...changes.keys()];
@@ -1762,7 +1892,9 @@ export async function deleteZarubaHistoryRoom(zarubaId: string, roomId: string) 
     await rollbackHistoricalRooms(tx, [room]);
     await tx.zarubaRoom.delete({ where: { id: room.id } });
 
-    for (const userId of [room.playerAId, room.playerBId]) {
+    for (const userId of [room.playerAId, room.playerBId].filter(
+      (id): id is string => id !== null,
+    )) {
       const remaining = await tx.zarubaRoom.findMany({
         where: {
           zarubaId,

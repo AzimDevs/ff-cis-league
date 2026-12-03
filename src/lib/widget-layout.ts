@@ -14,7 +14,7 @@ export type WidgetLayoutKey = (typeof WIDGET_LAYOUT_KEYS)[number];
 export type WidgetCardKey = Exclude<WidgetLayoutKey, "anim">;
 
 export const WIDGET_DEFAULT_BG_OPACITY = 0.82;
-export const WIDGET_DEFAULT_ACCENT = "#FC0303";
+export const WIDGET_DEFAULT_ACCENT = "#FC3103";
 
 const DEFAULT_PLAYER_FIELDS: WidgetPlayerFields = {
   wr: true,

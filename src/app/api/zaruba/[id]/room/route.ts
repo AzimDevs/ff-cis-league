@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireStaff } from '@/lib/auth'
-import { getZarubaManageState, adjustRoomHs, giveTp, openRoom, revertLastRoom, scoreRound, zarubaAccess } from '@/lib/zaruba'
+import { getZarubaManageState, adjustRoomHs, giveNoShowTp, giveTp, openRoom, revertLastRoom, scoreRound, zarubaAccess } from '@/lib/zaruba'
 
 export const dynamic = 'force-dynamic'
 
 type Body = {
-  action?: 'open' | 'round' | 'hs' | 'tp' | 'revert'
+  action?: 'open' | 'round' | 'hs' | 'tp' | 'no-show' | 'revert'
   playerANickname?: string
   playerBNickname?: string
   side?: 'A' | 'B'
@@ -15,6 +15,7 @@ type Body = {
   playerId?: string
   reason?: string
   points?: number
+  presentNickname?: string
 }
 
 /**
@@ -24,6 +25,7 @@ type Body = {
  *    winning +1 requires MIN_HS headshots or it is rejected)
  *  - hs: manual correction of the live headshot counter of the open room
  *  - tp: technical defeat with a preset or custom reason, +1/+2 rounds
+ *  - no-show: team forfeit in stage 1; attach the known present player if provided
  *  - revert: undo the last completed room completely
  */
 export async function POST(
@@ -70,6 +72,11 @@ export async function POST(
         return NextResponse.json({ error: 'Выбери игрока' }, { status: 400 })
       }
       await giveTp(id, body.playerId, body.reason ?? '', body.points === 2 ? 2 : 1)
+    } else if (body.action === 'no-show') {
+      if (body.side !== 'A' && body.side !== 'B') {
+        return NextResponse.json({ error: 'Укажи сторону' }, { status: 400 })
+      }
+      await giveNoShowTp(id, body.side, body.presentNickname)
     } else if (body.action === 'revert') {
       await revertLastRoom(id)
     } else {

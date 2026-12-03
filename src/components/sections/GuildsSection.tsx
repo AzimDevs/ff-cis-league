@@ -1,18 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { AnimatePresence, motion, type Variants } from "framer-motion";
-import { AlertTriangle, ChevronDown, Swords, Users } from "lucide-react";
+import { motion, type Variants } from "framer-motion";
+import { AlertTriangle, Swords } from "lucide-react";
 import { useGuilds } from "@/hooks/use-data";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { StatTile } from "@/components/shared/StatTile";
-import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
-import { LevelChip } from "@/components/shared/LevelChip";
 import { RankBadge } from "@/components/shared/RankBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { CardSkeleton } from "@/components/shared/Skeletons";
 import type { GuildCard } from "@/lib/types";
-import { useUiStore } from "@/store/ui-store";
 
 const GRID_VARIANTS: Variants = {
   hidden: {},
@@ -24,19 +20,7 @@ const CARD_VARIANTS: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" } },
 };
 
-function pluralPlayers(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${count} игрок`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} игрока`;
-  return `${count} игроков`;
-}
-
 function GuildCardItem({ guild }: { guild: GuildCard }) {
-  const [open, setOpen] = useState(false);
-  const openPlayer = useUiStore((s) => s.openPlayer);
-  const panelId = `guild-members-${guild.id}`;
-
   return (
     <motion.article
       variants={CARD_VARIANTS}
@@ -46,10 +30,6 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-display text-xl font-bold uppercase">{guild.name}</h3>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Users aria-hidden="true" className="h-3 w-3 text-white" />
-            <span className="tabular-nums">{pluralPlayers(guild.membersCount)}</span>
-          </div>
         </div>
         <RankBadge rank={guild.rank} size="md" />
       </div>
@@ -65,71 +45,6 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
         <StatTile label="Серия побед" value={guild.zarubaStreak} accent="gold" />
       </div>
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={panelId}
-        className="mt-4 flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2.5 font-display text-sm uppercase tracking-wider transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex items-center gap-2">
-          <Users aria-hidden="true" className="h-4 w-4 text-white" />
-          Состав · {guild.membersCount}
-        </span>
-        <motion.span
-          animate={{ rotate: open ? 180 : 0 }}
-          transition={{ duration: 0.25 }}
-          className="flex items-center"
-        >
-          <ChevronDown aria-hidden="true" className="h-4 w-4 text-white" />
-        </motion.span>
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            key="guild-members-panel"
-            id={panelId}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="overflow-hidden"
-          >
-            <ul className="mt-2 max-h-72 overflow-y-auto pr-1">
-              {guild.members.map((member) => (
-                <li key={member.id} className="last:border-b-0">
-                  <button
-                    type="button"
-                    onClick={() => openPlayer(member.id)}
-                    aria-label={`Открыть профиль игрока ${member.nickname}`}
-                    title={`Открыть профиль ${member.nickname}`}
-                    className="row-hover flex w-full items-center gap-3 border-b border-border px-3 py-2 text-left"
-                  >
-                    <PlayerAvatar
-                      nickname={member.nickname}
-                      size="sm"
-                      playerId={member.id}
-                      hasAvatar={member.hasAvatar}
-                    />
-                    <span className="min-w-0 flex-1 truncate font-display text-sm font-semibold">
-                      {member.nickname}
-                    </span>
-                    <LevelChip level={member.level} size="sm" />
-                    <span className="font-display text-sm font-semibold text-brand tabular-nums">
-                      {member.elo}
-                    </span>
-                    <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
-                      W: {member.wins}
-                    </span>
-                    {member.rank !== null && <RankBadge rank={member.rank} size="sm" />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.article>
   );
 }

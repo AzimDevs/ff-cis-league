@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getTopRankMap, toPublicUser } from '@/lib/serialize'
+import { displayElo } from '@/lib/elo'
 import type { MatchCard, PlayerProfile } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -68,12 +69,12 @@ export async function GET(
   const eloHistory: Array<{ date: string; elo: number }> = [
     {
       date: (asc[0]?.createdAt ?? user.createdAt).toISOString(),
-      elo,
+      elo: displayElo(elo),
     },
   ]
   for (let i = 0; i < asc.length; i++) {
     elo += signed[i]
-    eloHistory.push({ date: asc[i].createdAt.toISOString(), elo })
+    eloHistory.push({ date: asc[i].createdAt.toISOString(), elo: displayElo(elo) })
   }
 
   const payload: PlayerProfile = { player, matches, eloHistory }
