@@ -50,21 +50,21 @@ export function levelBadgeStyle(level: number): LevelBadgeStyle {
 }
 
 /**
- * Rank pill palette (place in top), minimalist: flat dark fill with a muted
- * medal tint on the digits — #1 gold, #2 silver, #3 bronze, #4–100 neutral.
+ * Rank pill palette (place in top), FACEIT-style: flat saturated medals with
+ * dark digits — #1 gold, #2 silver, #3 bronze, #4–100 neutral dark gray.
  */
-const RANK_GOLD = '#E9C25D'
-const RANK_SILVER = '#C9CED6'
-const RANK_BRONZE = '#DE8F55'
-const RANK_RED = '#9E9EA6'
+const RANK_GOLD = '#FFC700'
+const RANK_SILVER = '#D5D9DE'
+const RANK_BRONZE = '#E08D4E'
+const RANK_RED = '#3E3E3E'
 
 export function rankBadgeStyle(rank: number): LevelBadgeStyle {
   const r = Math.max(1, Math.round(rank))
-  if (r > 100) return { bg: '#1E1E21', text: '#62626A' }
-  if (r === 1) return { bg: '#1E1E21', text: RANK_GOLD }
-  if (r === 2) return { bg: '#1E1E21', text: RANK_SILVER }
-  if (r === 3) return { bg: '#1E1E21', text: RANK_BRONZE }
-  return { bg: '#1E1E21', text: RANK_RED }
+  if (r > 100) return { bg: '#3E3E3E', text: '#A8B0BB' }
+  if (r === 1) return { bg: RANK_GOLD, text: '#231A00' }
+  if (r === 2) return { bg: RANK_SILVER, text: '#1A1D22' }
+  if (r === 3) return { bg: RANK_BRONZE, text: '#2B1000' }
+  return { bg: RANK_RED, text: '#FFFFFF' }
 }
 
 /** Same palette as hex, for consumers that need raw color (glow, borders). */

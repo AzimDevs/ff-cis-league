@@ -70,31 +70,31 @@
 }
 
 :root {
-  --bg-canvas: #0B0B0C;
-  --bg-surface-1: #111113;
-  --bg-surface-2: #17171A;
-  --bg-surface-3: #1E1E21;
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.13);
-  --border-accent: rgba(255, 92, 41, 0.38);
-  --text-primary: #F4F4F5;
-  --text-secondary: #9E9EA6;
-  --text-muted: #62626A;
-  --text-on-accent: #0B0B0C;
-  --accent-primary: #FF5C29;
-  --accent-hover: #F04D1A;
-  --accent-pressed: #D84414;
-  --status-live: #34D399;
-  --status-warn: #FBBF24;
-  --status-danger: #F87171;
+  --bg-canvas: #1F1F1F;
+  --bg-surface-1: #0E0E0E;
+  --bg-surface-2: #2A2A2A;
+  --bg-surface-3: #323232;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-accent: rgba(255, 85, 0, 0.5);
+  --text-primary: #FFFFFF;
+  --text-secondary: #A8B0BB;
+  --text-muted: #6E7680;
+  --text-on-accent: #FFFFFF;
+  --accent-primary: #FF5500;
+  --accent-hover: #FF6A2B;
+  --accent-pressed: #E04E00;
+  --status-live: #3BC95F;
+  --status-warn: #F5A623;
+  --status-danger: #E23C3C;
   --brand-youtube: #FF0033;
-  --brand-youtube-border: rgba(255, 0, 51, 0.35);
-  --status-live-bg: rgba(52, 211, 153, 0.06);
-  --status-live-border: rgba(52, 211, 153, 0.25);
+  --brand-youtube-border: rgba(255, 0, 51, 0.4);
+  --status-live-bg: rgba(59, 201, 95, 0.08);
+  --status-live-border: rgba(59, 201, 95, 0.3);
 
-  --radius-card: 12px;
-  --radius-control: 8px;
-  --radius-badge: 6px;
+  --radius-card: 8px;
+  --radius-control: 4px;
+  --radius-badge: 4px;
   --radius-pill: 9999px;
   --radius: var(--radius-control);
   --brand: var(--accent-primary);
@@ -150,7 +150,7 @@
     line-height: 1.45;
   }
   ::selection {
-    background: rgba(255, 92, 41, 0.24);
+    background: rgba(255, 85, 0, 0.3);
   }
 }
 
@@ -261,9 +261,10 @@
 }
 
 .site-nav-link--active {
-  border-color: var(--border-accent);
-  background: rgba(255, 92, 41, 0.07);
-  color: var(--brand);
+  border-color: transparent;
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .site-mobile-nav {
@@ -312,8 +313,9 @@
 
 .dashboard-heading__title {
   font-size: clamp(20px, 2.2vw, 26px) !important;
-  letter-spacing: 0.015em;
-  text-transform: none;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-weight: 800;
   color: var(--text-primary);
 }
 
@@ -354,7 +356,7 @@
   place-items: center;
   border: 1px solid var(--border-accent);
   border-radius: var(--radius-control);
-  background: rgba(255, 92, 41, 0.07);
+  background: rgba(255, 85, 0, 0.1);
 }
 
 .dashboard-access__icon svg {
@@ -973,9 +975,10 @@ body {
 }
 
 .site-nav-link--active {
-  border-color: var(--border-accent);
-  background: rgba(255, 92, 41, 0.07);
-  color: var(--brand);
+  border-color: transparent;
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .site-nav-link--active > span:first-child {
@@ -1019,7 +1022,7 @@ body {
 
 .site-topbar input:focus {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(255, 92, 41, 0.16);
+  box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.16);
 }
 
 .site-topbar button:not(.site-topbar__menu) {
@@ -1055,7 +1058,7 @@ body {
 
 .site-main :where(input, textarea, select):focus {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(255, 92, 41, 0.16);
+  box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.16);
 }
 
 .site-main :where(button, a, input, textarea, select):focus-visible {
@@ -1099,10 +1102,10 @@ body {
   padding: 3px 8px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-badge);
-  background: transparent;
-  color: var(--text-secondary);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.04em;
 }
 
@@ -1118,9 +1121,10 @@ body {
   color: var(--text-primary);
   font-family: var(--font-inter), system-ui, sans-serif;
   font-size: clamp(20px, 2vw, 24px);
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
 }
 
 .section-header__subtitle {
@@ -1307,7 +1311,7 @@ body {
   place-items: center;
   border: 1px solid var(--border-accent);
   border-radius: var(--radius-control);
-  background: rgba(255, 92, 41, 0.07);
+  background: rgba(255, 85, 0, 0.1);
   color: var(--brand);
 }
 
