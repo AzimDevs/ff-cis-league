@@ -70,31 +70,31 @@
 }
 
 :root {
-  --bg-canvas: #0E1113;
-  --bg-surface-1: #14181D;
-  --bg-surface-2: #1A1F26;
-  --bg-surface-3: #222831;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-accent: rgba(255, 85, 0, 0.55);
-  --text-primary: #F3F5F7;
-  --text-secondary: #9AA3B0;
-  --text-muted: #66707E;
-  --text-on-accent: #0E1113;
-  --accent-primary: #FF5500;
-  --accent-hover: #E04A00;
-  --accent-pressed: #C23F00;
-  --status-live: #22C55E;
-  --status-warn: #F59E0B;
-  --status-danger: #EF4444;
+  --bg-canvas: #0B0B0C;
+  --bg-surface-1: #111113;
+  --bg-surface-2: #17171A;
+  --bg-surface-3: #1E1E21;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-accent: rgba(255, 92, 41, 0.38);
+  --text-primary: #F4F4F5;
+  --text-secondary: #9E9EA6;
+  --text-muted: #62626A;
+  --text-on-accent: #0B0B0C;
+  --accent-primary: #FF5C29;
+  --accent-hover: #F04D1A;
+  --accent-pressed: #D84414;
+  --status-live: #34D399;
+  --status-warn: #FBBF24;
+  --status-danger: #F87171;
   --brand-youtube: #FF0033;
-  --brand-youtube-border: rgba(255, 0, 51, 0.45);
-  --status-live-bg: rgba(34, 197, 94, 0.06);
-  --status-live-border: rgba(34, 197, 94, 0.3);
+  --brand-youtube-border: rgba(255, 0, 51, 0.35);
+  --status-live-bg: rgba(52, 211, 153, 0.06);
+  --status-live-border: rgba(52, 211, 153, 0.25);
 
-  --radius-card: 10px;
-  --radius-control: 6px;
-  --radius-badge: 4px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-badge: 6px;
   --radius-pill: 9999px;
   --radius: var(--radius-control);
   --brand: var(--accent-primary);
@@ -150,7 +150,7 @@
     line-height: 1.45;
   }
   ::selection {
-    background: rgba(255, 85, 0, 0.28);
+    background: rgba(255, 92, 41, 0.24);
   }
 }
 
@@ -262,7 +262,7 @@
 
 .site-nav-link--active {
   border-color: var(--border-accent);
-  background: rgba(255, 85, 0, 0.1);
+  background: rgba(255, 92, 41, 0.07);
   color: var(--brand);
 }
 
@@ -354,7 +354,7 @@
   place-items: center;
   border: 1px solid var(--border-accent);
   border-radius: var(--radius-control);
-  background: rgba(255, 85, 0, 0.1);
+  background: rgba(255, 92, 41, 0.07);
 }
 
 .dashboard-access__icon svg {
@@ -974,7 +974,7 @@ body {
 
 .site-nav-link--active {
   border-color: var(--border-accent);
-  background: rgba(255, 85, 0, 0.1);
+  background: rgba(255, 92, 41, 0.07);
   color: var(--brand);
 }
 
@@ -1019,7 +1019,7 @@ body {
 
 .site-topbar input:focus {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.16);
+  box-shadow: 0 0 0 2px rgba(255, 92, 41, 0.16);
 }
 
 .site-topbar button:not(.site-topbar__menu) {
@@ -1055,7 +1055,7 @@ body {
 
 .site-main :where(input, textarea, select):focus {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.16);
+  box-shadow: 0 0 0 2px rgba(255, 92, 41, 0.16);
 }
 
 .site-main :where(button, a, input, textarea, select):focus-visible {
@@ -1096,13 +1096,13 @@ body {
   display: inline-flex;
   align-items: center;
   min-height: 22px;
-  padding: 3px 7px;
-  border: 1px solid var(--border-accent);
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-badge);
-  background: rgba(255, 85, 0, 0.1);
-  color: var(--brand);
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.04em;
 }
 
@@ -1150,7 +1150,7 @@ body {
   overflow: hidden;
   padding: 16px;
   border: 1px solid var(--border-subtle);
-  border-left: 4px solid var(--brand);
+  border-left: 2px solid var(--brand);
   border-radius: var(--radius-card);
   background: var(--bg-surface-1);
 }
@@ -1287,7 +1287,7 @@ body {
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--border-subtle);
-  border-left: 4px solid var(--brand);
+  border-left: 2px solid var(--brand);
   border-radius: var(--radius-card);
   background: var(--bg-surface-1);
 }
@@ -1307,7 +1307,7 @@ body {
   place-items: center;
   border: 1px solid var(--border-accent);
   border-radius: var(--radius-control);
-  background: rgba(255, 85, 0, 0.1);
+  background: rgba(255, 92, 41, 0.07);
   color: var(--brand);
 }
 

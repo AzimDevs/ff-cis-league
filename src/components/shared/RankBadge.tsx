@@ -23,9 +23,8 @@ export interface RankBadgeProps {
 }
 
 /**
- * Place-in-top badge — saturated FF-style pill with the FFCL brand mark:
- * #1 gold, #2 silver, #3 bronze, #4–100 red, dark brand circle on the right.
- * Glossy top highlight + bottom shade give it the in-game badge depth.
+ * Place-in-top badge — minimalist flat pill with the FFCL brand mark:
+ * #1 gold, #2 silver, #3 bronze, #4–100 neutral, tinted digits on a dark fill.
  */
 export function RankBadge({
   rank,
@@ -41,12 +40,7 @@ export function RankBadge({
   const s = SIZES[size];
   const withGlow = glow ?? size === "lg";
 
-  const shadows = [
-    "inset 0 1px 0 rgba(255,255,255,.5)",
-    "inset 0 -2px 0 rgba(0,0,0,.3)",
-    "0 1px 3px rgba(0,0,0,.6)",
-  ];
-  if (withGlow) shadows.push(`0 0 20px ${style.bg}66`);
+  const shadows = withGlow ? [`0 0 16px ${style.bg}44`] : [];
 
   return (
     <span
@@ -60,7 +54,8 @@ export function RankBadge({
       style={{
         backgroundColor: style.bg,
         color: style.text,
-        boxShadow: shadows.join(", "),
+        border: "1px solid rgba(255,255,255,.1)",
+        boxShadow: shadows.join(", ") || undefined,
       }}
     >
       {children ?? `#${r}`}
