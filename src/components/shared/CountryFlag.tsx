@@ -90,9 +90,9 @@ export function CountryFlag({
           className
         )}
       >
-        <EmptyIcon aria-hidden="true" className="h-3.5 w-3.5 text-secondary" />
+        <EmptyIcon aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
         {withName && country && (
-          <span className="text-[12px] text-secondary">{country.name}</span>
+          <span className="text-[12px] text-muted-foreground">{country.name}</span>
         )}
       </span>
     );
@@ -108,7 +108,7 @@ export function CountryFlag({
     >
       <Flag aria-hidden="true" focusable="false" className="h-[11px] w-4 rounded-[2px]" />
       {withName && (
-        <span className="text-[12px] text-secondary">{country.name}</span>
+        <span className="text-[12px] text-muted-foreground">{country.name}</span>
       )}
     </span>
   );
