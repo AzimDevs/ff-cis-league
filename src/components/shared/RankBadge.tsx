@@ -56,7 +56,10 @@ export function RankBadge({
       }}
     >
       {children ?? `#${r}`}
-      <BrandGlyph className={cn("shrink-0", s.icon)} />
+      <BrandGlyph
+        variant="monochrome"
+        className={cn("shrink-0 text-black", s.icon)}
+      />
     </span>
   );
 }

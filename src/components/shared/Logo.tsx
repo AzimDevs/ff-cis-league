@@ -3,7 +3,26 @@
 import { BrandGlyph } from "@/components/shared/BrandGlyph";
 import { cn } from "@/lib/utils";
 
-export function LogoMark({ className }: { className?: string }) {
+export function LogoMark({
+  className,
+  variant = "brand",
+}: {
+  className?: string;
+  variant?: "brand" | "header";
+}) {
+  if (variant === "header") {
+    return (
+      <span
+        className={cn(
+          "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] bg-brand p-1.5",
+          className,
+        )}
+      >
+        <BrandGlyph variant="monochrome" className="h-full w-full text-black" />
+      </span>
+    );
+  }
+
   return (
     <BrandGlyph
       className={cn("h-9 w-9 shrink-0", className)}

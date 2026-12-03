@@ -976,16 +976,21 @@ body {
 
 .site-nav-link--active {
   border-color: transparent;
-  background: var(--bg-surface-2);
+  background: var(--bg-surface-3);
   color: var(--text-primary);
   font-weight: 700;
 }
 
-.site-nav-link--active > span:first-child {
-  width: 3px;
-  height: 20px;
-  border-radius: 0 var(--radius-badge) var(--radius-badge) 0;
-  background: var(--brand);
+.site-sidebar__search input {
+  min-height: 36px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-canvas);
+}
+
+.site-sidebar__search input:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.16);
 }
 
 .site-nav-link--admin {

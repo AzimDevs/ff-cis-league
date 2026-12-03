@@ -19,7 +19,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LevelChip } from "@/components/shared/LevelChip";
-import { Logo } from "@/components/shared/Logo";
+import { GlobalSearch } from "@/components/shared/GlobalSearch";
+import { LogoMark } from "@/components/shared/Logo";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { RankBadge } from "@/components/shared/RankBadge";
 import { RoleBadge } from "@/components/shared/RoleBadge";
@@ -80,15 +81,9 @@ function NavList({
                 : "text-muted-foreground"
             )}
           >
-            {active && (
-              <span
-                aria-hidden="true"
-                className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-sm bg-brand"
-              />
-            )}
             <Icon
               aria-hidden="true"
-              className={cn("h-[18px] w-[18px] shrink-0", active ? "text-brand" : "text-muted-foreground")}
+              className={cn("h-[18px] w-[18px] shrink-0", active ? "text-foreground" : "text-muted-foreground")}
             />
             {SECTION_LABELS[item]}
           </button>
@@ -199,8 +194,12 @@ function SidebarContent({
           className="transition-opacity hover:opacity-85"
           aria-label="FF CIS LEAGUE — на дашборд"
         >
-          <Logo />
+          <LogoMark variant="header" className="h-9 w-9" />
         </button>
+      </div>
+
+      <div className="site-sidebar__search shrink-0 px-3 py-3">
+        <GlobalSearch />
       </div>
 
       <div className="flex-1 overflow-y-auto">

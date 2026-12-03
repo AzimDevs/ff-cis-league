@@ -153,7 +153,7 @@ function PlayerProfileBody({
     >
       {/* Левая колонка: карточка игрока */}
       <div className="space-y-3">
-        <article className="overflow-hidden rounded-md border-x border-b border-border bg-card">
+        <article className="overflow-hidden rounded-md border-x border-b border-border bg-background">
           <div className={cn("relative", !player.bannerUrl && "flex items-center p-4 md:p-5")}>
             {player.bannerUrl && (
               <ProfileBanner src={player.bannerUrl} asBackground />
@@ -213,7 +213,7 @@ function PlayerProfileBody({
 
           <div className="px-4 pb-4 md:px-5 md:pb-5">
             {/* ELO + rank */}
-            <div className="mt-4 flex items-center justify-between gap-4 rounded-md border border-border bg-accent/50 px-4 py-3">
+            <div className="mt-4 flex items-center justify-between gap-4 rounded-md border border-border bg-background px-4 py-3">
               <div>
                 <div className="section-title text-[10px]">
                   Уровень {player.level}
@@ -269,8 +269,8 @@ function PlayerProfileBody({
         </article>
 
         {/* Recent matches */}
-        <article className="overflow-hidden rounded-md border border-border bg-card">
-          <div className="flex h-9 items-center border-b border-border bg-accent px-4">
+        <article className="overflow-hidden rounded-md border border-border bg-background">
+          <div className="flex h-9 items-center border-b border-border bg-background px-4">
             <span className="section-title text-[10px]">Последние зарубы</span>
           </div>
           {matches.length === 0 ? (
@@ -330,8 +330,8 @@ function PlayerProfileBody({
       </div>
 
       {/* Правая колонка: кривая ЭЛО */}
-      <article className="overflow-hidden rounded-md border border-border bg-card self-start">
-        <div className="flex h-9 items-center justify-between border-b border-border bg-accent px-4">
+      <article className="self-start overflow-hidden rounded-md border border-border bg-background">
+        <div className="flex h-9 items-center justify-between border-b border-border bg-background px-4">
           <span className="section-title text-[10px]">Динамика ЭЛО</span>
           <span className="font-display text-[11px] font-bold text-muted-foreground tabular-nums">
             {player.elo} ЭЛО · {totalMatches} заруб

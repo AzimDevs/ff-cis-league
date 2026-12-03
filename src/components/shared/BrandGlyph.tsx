@@ -25,12 +25,21 @@ export function BrandGlyphSprite() {
           <path d={MARK_DARK} fill="var(--brand, #FF5500)" fillRule="evenodd" />
           <path d={MARK_LIGHT} fill="#ffffff" fillRule="evenodd" />
         </g>
+        <g id="ffcl-mark-monochrome">
+          <path d={MARK_DARK} fill="currentColor" fillRule="evenodd" />
+        </g>
       </defs>
     </svg>
   );
 }
 
-export function BrandGlyph({ className }: { className?: string }) {
+export function BrandGlyph({
+  className,
+  variant = "brand",
+}: {
+  className?: string;
+  variant?: "brand" | "monochrome";
+}) {
   return (
     <svg
       viewBox="0 0 1070 1122"
@@ -38,7 +47,7 @@ export function BrandGlyph({ className }: { className?: string }) {
       focusable="false"
       className={className}
     >
-      <use href="#ffcl-mark" />
+      <use href={variant === "monochrome" ? "#ffcl-mark-monochrome" : "#ffcl-mark"} />
     </svg>
   );
 }
