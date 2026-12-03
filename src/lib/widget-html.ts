@@ -1,3 +1,5 @@
+import { WIDGET_DEFAULT_BG_OPACITY, WIDGET_DEFAULT_LAYOUT } from "@/lib/widget-layout";
+
 const WIDGET_CSS = `
   :root {
     --bg-canvas: #0E1113;
@@ -7,7 +9,7 @@ const WIDGET_CSS = `
     --accent: #FF5500;
     --accent-soft: rgba(255,85,0,.14);
     --accent-mid: rgba(255,85,0,.45);
-    --cardbg: rgba(20,24,29,0.68);
+    --cardbg: rgba(20,24,29,0.82);
     --line: rgba(255,255,255,.08);
     --muted: #9AA3B0;
     --bright: #F3F5F7;
@@ -18,7 +20,7 @@ const WIDGET_CSS = `
     --anim-dur: 220ms;
     --pop-dur: 180ms;
     --font-display: Inter, 'Segoe UI', sans-serif;
-    --widget-radius: 10px;
+    --widget-radius: 8px;
     --player-widget-radius: var(--widget-radius);
     --guild-widget-radius: var(--widget-radius);
   }
@@ -57,14 +59,14 @@ const WIDGET_CSS = `
   .wg {
     position: absolute; z-index: 1;
     font-size: calc(16px * var(--ws, 1));
-    border: 2px solid var(--widget-border-color, var(--side-accent, var(--accent)));
-    border-radius: var(--widget-radius, 10px);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: var(--widget-radius, 8px);
     overflow: hidden;
     background: transparent;
-    box-shadow: 0 3px 12px rgba(0,0,0,.35);
+    box-shadow: none;
   }
-  #wg-playerA, #wg-playerB { --widget-radius: var(--player-widget-radius, 10px); }
-  #wg-guildA, #wg-guildB { --widget-radius: var(--guild-widget-radius, 10px); }
+  #wg-playerA, #wg-playerB { --widget-radius: var(--player-widget-radius, 8px); }
+  #wg-guildA, #wg-guildB { --widget-radius: var(--guild-widget-radius, 8px); }
   .wg-in { position: relative; z-index: 2; height: 100%; }
 
   body.edit .wg.dragging { cursor: grabbing; }
@@ -127,12 +129,12 @@ const WIDGET_CSS = `
 
   /* default composition for 1920x1080 (percent anchors; px boxes come
      from the default config via JS — this CSS is the pre-script fallback) */
-  #wg-guildA  { left: 19.64%; top: 83.15%; z-index: 2; }
-  #wg-score   { left: 45.57%; top: 85.19%; z-index: 4; }
-  #wg-guildB  { left: 56.93%; top: 83.15%; z-index: 2; }
-  #wg-playerA { left: 12.86%; top: 2.96%; z-index: 3; }
-  #wg-rounds  { left: 38.8%; top: 2.96%; z-index: 1; }
-  #wg-playerB { left: 63.7%; top: 2.96%; z-index: 3; }
+  #wg-guildA  { left: 20.94%; top: 84.5%; z-index: 2; }
+  #wg-score   { left: 44.27%; top: 85.24%; z-index: 4; }
+  #wg-guildB  { left: 58.23%; top: 84.5%; z-index: 2; }
+  #wg-playerA { left: 20.94%; top: 9%; z-index: 3; }
+  #wg-rounds  { left: 44.27%; top: 9%; z-index: 1; }
+  #wg-playerB { left: 58.23%; top: 9%; z-index: 3; }
   #wg-rounds {
     border: 0; border-radius: 0;
     background: transparent; box-shadow: none;
@@ -163,80 +165,38 @@ const WIDGET_CSS = `
 
   /* ----- guild card ----- */
   .gcard {
-    display: grid; grid-template-rows: auto minmax(0, 1fr) auto 3px;
-    gap: .2em; padding: .42em .65em .34em; position: relative; overflow: hidden;
-    min-width: 0;
-    height: 100%;
-    border-radius: var(--widget-radius, 10px);
+    display: grid; grid-template-rows: auto auto auto; align-content: center;
+    gap: .48em; padding: .65em .8em; position: relative; overflow: hidden;
+    min-width: 0; height: 100%; border-radius: var(--widget-radius, 8px);
     background: var(--cardbg);
   }
-  .gtop { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
-  .gside {
-    font-size: .66em; font-weight: 700; line-height: 1; letter-spacing: .16em;
-    color: var(--muted); text-transform: uppercase;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .grank {
-    display: inline-flex; align-items: center; justify-content: center; gap: .22em;
-    flex-shrink: 0; height: 1.85em; min-width: 4.5em; padding: 0 .45em;
-    border: 0; border-radius: 4px; background: var(--side-accent, var(--accent));
-    box-shadow: none;
-    color: var(--text-on-accent); font-family: var(--font-display); font-size: .75em; font-weight: 700; line-height: 1;
-    white-space: nowrap;
-  }
-  .gtitle { display: flex; align-items: center; gap: .42em; min-width: 0; width: 100%; }
-  .gcrest {
-    display: grid; place-items: center; width: 1.85em; height: 1.85em; flex: 0 0 auto;
-    border: 1px solid color-mix(in srgb, var(--side-accent, var(--accent)) 62%, transparent);
-    border-radius: 4px; background: var(--side-soft, var(--accent-soft));
-    color: var(--side-accent, var(--accent)); font-family: var(--font-display); font-size: .9em;
-  }
-  .gcrest { display: none; }
   .gname {
     font-family: var(--font-display);
-    flex: 1 1 0; width: 0; min-width: 0; font-size: 1.8em; font-weight: 400; letter-spacing: .03em; text-transform: uppercase;
-    text-shadow: 0 1px 3px rgba(0,0,0,.85);
+    min-width: 0; font-size: 1.3em; font-weight: 700; letter-spacing: -.02em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .gstats {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .18em;
-    padding-top: .28em; border-top: 1px solid rgba(255,255,255,.16);
+    display: flex; align-items: baseline; gap: 1em; min-width: 0;
+    padding-top: .36em; border-top: 1px solid var(--line);
   }
-  .gmetric { display: flex; flex-direction: column; min-width: 0; gap: .08em; }
-  .gmetric + .gmetric { padding-left: .3em; border-left: 1px solid rgba(255,255,255,.09); }
+  .gstats.dim { padding-top: 0; border-top: 0; }
+  .gmetric { display: inline-flex; align-items: baseline; gap: .28em; min-width: 0; white-space: nowrap; }
   .gmetric-label {
-    color: var(--muted); font-size: .62em; line-height: 1; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); font-size: .58em; line-height: 1; letter-spacing: .08em; text-transform: uppercase;
   }
   .gmetric-value {
-    overflow: hidden; color: #F4F6F8; font-size: 1.1em; font-weight: 700;
-    line-height: 1.05; text-overflow: ellipsis; white-space: nowrap;
+    overflow: hidden; color: var(--bright); font-size: .78em; font-weight: 700;
+    line-height: 1.1; text-overflow: ellipsis; white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-  .gmetric:last-child .gmetric-value { color: var(--side-accent, var(--accent)); }
-  .gprogress { height: 3px; overflow: hidden; background: rgba(255,255,255,.12); }
-  .gprogress i {
-    display: block; width: 0; height: 100%;
-    background: var(--side-accent, var(--accent));
   }
 
   /* Final zaruba: winner uses the side accent; loser gets a red strike. */
-  .gcard.winner {
-    background: color-mix(in srgb, var(--side-accent, var(--accent)) 10%, var(--cardbg));
-  }
   .gcard.winner .gname { color: var(--side-accent, var(--accent)); }
-  .gcard.loser .gname, .gcard.loser .gstats { filter: grayscale(1); }
-  .gcard.loser .gname { color: var(--muted); text-shadow: none; }
-  .gcard.loser .gstats, .gcard.loser .gstats b { color: var(--muted); }
-  .gcard.loser::after {
-    content: ""; position: absolute; left: -6%; top: 50%;
-    width: 112%; height: 2px;
-    background: var(--status-danger);
-    transform: rotate(-8deg);
-  }
+  .gcard.loser { opacity: .58; }
   /* ----- score card (guild counter) ----- */
   .scorecard {
     display: flex; flex-direction: column; justify-content: center;
-    height: 100%; padding: .2em .35em; border-radius: var(--widget-radius, 10px); text-align: center;
+    height: 100%; padding: .5em .65em; border-radius: var(--widget-radius, 8px); text-align: center;
     background: var(--cardbg);
   }
   .score-vs {
@@ -245,19 +205,15 @@ const WIDGET_CSS = `
   }
   .srow { display: flex; align-items: center; justify-content: center; gap: .24em; }
   .srow .num {
-    flex: 1; font-family: var(--font-display); font-size: 2.2em; font-weight: 400; line-height: 1;
+    flex: 1; font-family: var(--font-display); font-size: 1.9em; font-weight: 700; line-height: 1;
     font-variant-numeric: tabular-nums;
-    background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.1);
-    padding: .08em 0 .1em;
+    background: transparent; border: 0; padding: .04em 0;
   }
   .srow .num:first-child { color: var(--accent); }
   .srow .num:last-child { color: var(--status-danger); }
   .srow .sep { color: var(--vs-color, var(--accent)); font-size: 1.25em; }
-  .num-gold {
-    color: #FFFFFF !important; border-color: color-mix(in srgb, var(--vs-color, var(--accent)) 45%, transparent) !important;
-    background: rgba(255,255,255,.1) !important;
-  }
-  .num-dim {   color: var(--muted) !important; background: rgba(255,255,255,.025) !important; text-shadow: none; }
+  .num-gold { color: #FFFFFF !important; }
+  .num-dim { color: var(--muted) !important; text-shadow: none; }
   .slab { margin-top: .16em; font-size: .64em; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sroom {
     margin-top: .1em; font-size: .42em; letter-spacing: .08em; color: var(--muted);
@@ -267,22 +223,18 @@ const WIDGET_CSS = `
 
   /* ----- rounds card (room counter) ----- */
   .roundscard {
-    position: relative; overflow: hidden; padding: .1em .3em;
+    position: relative; overflow: hidden; padding: .5em .65em;
     display: flex; flex-direction: column; justify-content: center;
-    height: 100%; text-align: center; background: transparent;
+    height: 100%; text-align: center; border: 1px solid var(--line);
+    border-radius: var(--widget-radius, 8px); background: var(--cardbg);
   }
-  .rounds-vs {
-    color: var(--vs-color, var(--accent)); font-family: var(--font-display); font-size: 6em;
-    line-height: .96; letter-spacing: -.08em;
-    text-shadow: 0 1px 3px rgba(0,0,0,.85);
-  }
+  .rounds-vs { color: var(--vs-color, var(--accent)); font-family: var(--font-display); font-size: 1.2em; line-height: 1; }
   .rounds-footer {
     display: inline-flex; align-self: center; justify-content: center; align-items: center;
-    max-width: 100%; min-width: 0; padding: .2em .7em;
-    border: 1px solid color-mix(in srgb, var(--vs-color, var(--accent)) 48%, transparent);
-    border-radius: 4px; background: rgba(20,24,29,.92);
+    max-width: 100%; min-width: 0; padding: .16em .5em;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--bg-surface-3);
     color: #F3F5F7; font-family: Inter, 'Segoe UI', sans-serif;
-    font-size: 1.1em; font-weight: 700; line-height: 1.15; letter-spacing: .045em;
+    font-size: .72em; font-weight: 700; line-height: 1.15; letter-spacing: .045em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .rounds-room {
@@ -293,11 +245,10 @@ const WIDGET_CSS = `
 
   /* ----- player card ----- */
   .pcard {
-    position: relative; display: flex; flex-direction: column;
-    justify-content: space-between; min-width: 0;
-    height: 100%;
-    gap: .32em; padding: .45em .55em .38em;
-    border-radius: var(--widget-radius, 10px);
+    position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; min-width: 0; height: 100%;
+    gap: .75em; padding: .65em .8em;
+    border-radius: var(--widget-radius, 8px);
     background: var(--cardbg);
   }
   .pcard.empty {
@@ -330,20 +281,19 @@ const WIDGET_CSS = `
   .prank { display: flex; align-items: center; gap: .32em; flex: 0 0 auto; }
   .nick {
     font-family: var(--font-display);
-    flex: 1 1 0; width: 0; min-width: 0; font-size: 1.8em; font-weight: 400; letter-spacing: .025em; text-transform: uppercase;
-    text-shadow: 0 1px 3px rgba(0,0,0,.85);
+    flex: 1 1 0; width: 0; min-width: 0; font-size: 1.35em; font-weight: 700; letter-spacing: -.02em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .psub {
-    display: flex; align-items: center; gap: .22em;
-    margin-top: .12em; font-size: .75em; color: var(--side-accent, var(--accent)); letter-spacing: .08em;
+    display: flex; align-items: center; gap: .35em;
+    margin-top: .16em; font-size: .66em; color: var(--muted); letter-spacing: .04em;
     min-width: 0; min-height: 1em; overflow: hidden; white-space: nowrap; text-transform: uppercase;
   }
   .rank-chip {
     display: inline-flex; align-items: center; justify-content: center; gap: .22em;
-    height: 1.85em; min-width: 4.5em; padding: 0 .45em;
-    border: 0; border-radius: 4px;
-    background: var(--accent-soft); color: var(--bright);
+    height: 1.55em; min-width: 3.8em; padding: 0 .35em;
+    border: 1px solid currentColor; border-radius: 3px;
+    background: transparent; color: var(--side-accent, var(--accent));
     box-shadow: none;
     font-family: var(--font-display); font-weight: 700; font-size: .95em; line-height: 1;
     letter-spacing: 0;
@@ -363,31 +313,30 @@ const WIDGET_CSS = `
     color: var(--side-accent, var(--accent)); background: transparent;
   }
   .guild-chip b { color: inherit; font-size: .9em; letter-spacing: .08em; }
-  .rank-gold { background: #FFD400; color: #231A00; }
-  .rank-silver { background: #F4F6F9; color: #161A20; }
-  .rank-bronze { background: #FF8A1E; color: #2B1000; }
-  .rank-other { background: #FF2735; color: #2E0509; }
+  .rank-gold { color: #FFD400; }
+  .rank-silver { color: #DCE3EA; }
+  .rank-bronze { color: #FF9B54; }
+  .rank-other { color: var(--side-accent, var(--accent)); }
   .rank-dark { background: #2A2E36; color: #A6ADB8; }
   .level-badge { display: inline-flex; align-items: center; gap: .1em; height: 1.5em; }
   .level-badge img { display: block; width: 1.6em; height: 1.6em; object-fit: contain; }
   .level-badge span { font-size: .8em; font-weight: 700; color: var(--bright); }
   .sub-separator { color: #6A7078; }
   .pgrid {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: .2em; min-width: 0;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .55em .75em; min-width: 0; margin-top: .52em; padding-top: .46em;
+    border-top: 1px solid var(--line);
   }
   .pstat {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: .14em; min-width: 0; min-height: 3.2em; padding: .2em .12em;
-    background: rgba(255,255,255,.065); border: 1px solid rgba(255,255,255,.1);
-    border-radius: 4px;
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: .3em; min-width: 0; min-height: 0; padding: 0;
+    background: transparent; border: 0; border-radius: 0;
   }
-  .pstat .pv { font-size: 1.4em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pstat .pv { font-size: .88em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   .pstat .pl {
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: .62em; letter-spacing: .12em; color: var(--muted); text-transform: uppercase;
+    font-size: .55em; letter-spacing: .07em; color: var(--muted); text-transform: uppercase;
   }
-  .pstat.hot { border-color: rgba(239,68,68,.65); background: rgba(239,68,68,.12); }
   .pstat.hot .pv { color: var(--status-danger); }
   .pstat.streak .pv, .pstat.wr .pv { color: var(--accent); }
   .pstat.wins .pv { color: var(--status-live); }
@@ -432,7 +381,7 @@ const WIDGET_CSS = `
   .pcard.first-game .sparkwrap { display: none; }
 
   /* Room finished: winner card glows teal, loser card grayed out. */
-  .pcard.roomwin { border-color: var(--side-accent, var(--accent)); }
+  .pcard.roomwin { background: color-mix(in srgb, var(--side-accent, var(--accent)) 9%, var(--cardbg)); }
   .pcard.roomwin .nick { color: #FFFFFF; }
   .pcard.roomlose .nick, .pcard.roomlose .psub, .pcard.roomlose .pgrid,
   .pcard.roomlose .ava, .pcard.roomlose .elo, .pcard.roomlose .sparkwrap {
@@ -442,7 +391,7 @@ const WIDGET_CSS = `
     position: absolute; top: 0; right: 0; z-index: 2;
     font-family: var(--font-display);
     font-size: .52em; font-weight: 400; letter-spacing: .1em; text-transform: uppercase;
-    padding: .16em .38em .18em; background: var(--side-accent, var(--accent)); color: #06201E;
+    padding: .16em .38em .18em; background: var(--side-accent, var(--accent)); color: #0E1113;
   }
 
   /* ----- overlays (ПОБЕДА! per room / final) ----- */
@@ -744,16 +693,8 @@ export function widgetHtml(bootJson: string): string {
 
   /* Default composition for 1920x1080: percent anchors + fixed px card
      boxes (at zoom 1). The OBS source sized exactly WxH renders 1:1. */
-  var DEF_BG = 0.68;
-  var DEF = {
-    guildA:  { x: 2.5,  y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-    guildB:  { x: 66.7, y: 4.6,  ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-    score:   { x: 40.8, y: 4.6,  ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-    playerA: { x: 2.5,  y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-    playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-    rounds:  { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-    anim:    { x: 0,    y: 0,    ws: 1, on: true, w: 0,   h: 0, zoom: 1, bgOpacity: DEF_BG, accent: "", borderWidth: 1, borderRadius: 6, glowIntensity: .6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 }
-  };
+  var DEF_BG = ${WIDGET_DEFAULT_BG_OPACITY};
+  var DEF = ${JSON.stringify(WIDGET_DEFAULT_LAYOUT)};
   var ANIM_TYPES = ["default", "none", "pop", "slide", "fade", "flash", "bounce", "zoom", "tilt", "glow", "rgb"];
 
   var srvCfg = null;      // { keys, animGlobal, animPopScore } from the server state
@@ -819,8 +760,8 @@ export function widgetHtml(bootJson: string): string {
         el.style.setProperty("--cardbg", hexA(transparent ? "#000000" : curBg, alpha));
         el.style.borderWidth = clamp(it.borderWidth ?? 1, 0, 8) + "px";
         el.style.borderRadius = clamp(it.borderRadius ?? 6, 0, 32) + "px";
-        el.style.setProperty("--widget-radius", clamp(it.borderRadius ?? 6, 0, 32) + "px");
-        var glow = clamp(it.glowIntensity ?? .6, 0, 2);
+        el.style.setProperty("--widget-radius", clamp(it.borderRadius ?? 8, 0, 32) + "px");
+        var glow = clamp(it.glowIntensity ?? 0, 0, 2);
         el.style.setProperty("--glow-soft", 10 * glow + "px");
         el.style.setProperty("--glow-strong", 28 * glow + "px");
         el.style.setProperty("--rgb-glow", 14 * glow + "px");
@@ -1186,13 +1127,17 @@ export function widgetHtml(bootJson: string): string {
     var fin = s.status === "finished" && !!s.winnerGuildId;
     var card = byId(key + "-card");
     setTxt(byId(key + "-name"), g.name);
+    function metric(label, value) {
+      return '<span class="gmetric"><span class="gmetric-label">' + label +
+        '</span><b class="gmetric-value">' + value + '</b></span>';
+    }
     setHtml(byId(key + "-l1"),
-      'WR <b>' + (g.winrate === null || g.winrate === undefined ? "—" : g.winrate + "%") + '</b>' +
-      ' · ЭЛО <b>' + fmt(g.avgElo) + '</b>' +
-      ' · СЕРИЯ <b>' + fmt(g.streak) + '</b>');
+      metric("WR", g.winrate === null || g.winrate === undefined ? "—" : g.winrate + "%") +
+      metric("ЭЛО", fmt(g.avgElo)) +
+      metric("СЕРИЯ", fmt(g.streak)));
     setHtml(byId(key + "-l2"),
-      'ЗАРУБЫ <b>' + fmt(g.zarubaWins) + '/' + fmt(g.zarubaTotal) + '</b>' +
-      ' · <b>' + fmt(g.membersCount) + '</b> УЧ.');
+      metric("ЗАРУБЫ", fmt(g.zarubaWins) + "/" + fmt(g.zarubaTotal)) +
+      metric("ИГРОКИ", fmt(g.membersCount)));
     card.classList.toggle("winner", fin && s.winnerGuildId === g.id);
     card.classList.toggle("loser", fin && s.winnerGuildId !== g.id);
   }
@@ -1201,19 +1146,19 @@ export function widgetHtml(bootJson: string): string {
   function playerSkeletonFull(key) {
     var grid = "";
     if (fieldOn(key, "wr")) {
-      grid += '<div class="pstat"><span class="pv" id="' + key + '-wr">—</span><span class="pl">WR</span></div>';
+      grid += '<div class="pstat wr"><span class="pv" id="' + key + '-wr">—</span><span class="pl">WR</span></div>';
     }
     if (fieldOn(key, "wins")) {
-      grid += '<div class="pstat"><span class="pv" id="' + key + '-wins">—</span><span class="pl">ПОБЕД</span></div>';
+      grid += '<div class="pstat wins"><span class="pv" id="' + key + '-wins">—</span><span class="pl">ПОБЕД</span></div>';
     }
     if (fieldOn(key, "losses")) {
-      grid += '<div class="pstat"><span class="pv" id="' + key + '-losses">—</span><span class="pl">ПОРАЖ</span></div>';
+      grid += '<div class="pstat losses"><span class="pv" id="' + key + '-losses">—</span><span class="pl">ПОРАЖ</span></div>';
     }
     if (fieldOn(key, "matches")) {
-      grid += '<div class="pstat"><span class="pv" id="' + key + '-matches">—</span><span class="pl">МАТЧИ FFCL</span></div>';
+      grid += '<div class="pstat matches"><span class="pv" id="' + key + '-matches">—</span><span class="pl">МАТЧИ</span></div>';
     }
     if (fieldOn(key, "hsPerMatch")) {
-      grid += '<div class="pstat"><span class="pv" id="' + key + '-hsrate">—</span><span class="pl">HS / МАТЧ</span></div>';
+      grid += '<div class="pstat hsrate"><span class="pv" id="' + key + '-hsrate">—</span><span class="pl">HS / МАТЧ</span></div>';
     }
     grid += '<div class="pstat streak" id="' + key + '-stbox"><span class="pv" id="' + key + '-st">—</span><span class="pl">СТРИК</span></div>';
     var right = "";

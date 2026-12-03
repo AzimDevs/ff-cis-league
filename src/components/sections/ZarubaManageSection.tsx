@@ -69,6 +69,11 @@ import type {
   WidgetUserConfig,
   ZarubaManageState,
 } from "@/lib/types";
+import {
+  WIDGET_DEFAULT_ACCENT,
+  WIDGET_DEFAULT_BG_OPACITY,
+  WIDGET_DEFAULT_LAYOUT,
+} from "@/lib/widget-layout";
 
 /**
  * Пульт зарубы для стримеров и админов. Гильдии и игроки создаются
@@ -1413,7 +1418,7 @@ function TpHint({ reason }: { reason: string | null }) {
 
 /* ---------------- Виджет OBS ---------------- */
 
-const ACCENT_PRESETS = ["#FFDD00", "#00E5CF", "#22DD55", "#FF2E3E", "#FFFFFF", "#FF8A3D"];
+const ACCENT_PRESETS = [WIDGET_DEFAULT_ACCENT, "#FFFFFF", "#00E5CF", "#EF4444"];
 const BG_PRESETS = ["#000000", "#0B0C0E", "#101216", "transparent"];
 const SCALE_PRESETS = [1, 1.25, 1.5, 1.75, 2, 2.5];
 
@@ -1432,127 +1437,27 @@ type WidgetCardKey = (typeof WIDGET_LIST)[number]["key"];
 const WIDGET_ITEM_STYLES = [
   {
     id: "arena",
-    label: "Арена",
-    color: "#FFDD00",
-    accent: "#FFDD00",
-    bgOpacity: 0.94,
-    borderRadius: 6,
+    label: "FFCL",
+    color: WIDGET_DEFAULT_ACCENT,
+    accent: "",
+    bgOpacity: WIDGET_DEFAULT_BG_OPACITY,
+    borderRadius: 8,
     borderWidth: 1,
-    glowIntensity: 0.6,
-  },
-  {
-    id: "neon",
-    label: "Неон",
-    color: "#00E5CF",
-    accent: "#00E5CF",
-    bgOpacity: 0.92,
-    borderRadius: 10,
-    borderWidth: 1,
-    glowIntensity: 0.75,
-  },
-  {
-    id: "fire",
-    label: "Пламя",
-    color: "#FF5B39",
-    accent: "#FF5B39",
-    bgOpacity: 0.97,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    glowIntensity: 0.55,
-  },
-  {
-    id: "glass",
-    label: "Стекло",
-    color: "#DCEEFF",
-    accent: "#DCEEFF",
-    bgOpacity: 0.64,
-    borderRadius: 12,
-    borderWidth: 1,
-    glowIntensity: 0.35,
-  },
-  {
-    id: "champion",
-    label: "Чемпион",
-    color: "#FFD45C",
-    accent: "#FFD45C",
-    bgOpacity: 0.96,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    glowIntensity: 0.7,
-  },
-  {
-    id: "violet",
-    label: "Астрал",
-    color: "#B078FF",
-    accent: "#B078FF",
-    bgOpacity: 0.94,
-    borderRadius: 9,
-    borderWidth: 1,
-    glowIntensity: 0.6,
-  },
-  {
-    id: "blood",
-    label: "Кровь",
-    color: "#FF1744",
-    accent: "#FF1744",
-    bgOpacity: 0.97,
-    borderRadius: 3,
-    borderWidth: 2,
-    glowIntensity: 0.8,
-  },
-  {
-    id: "matrix",
-    label: "Матрица",
-    color: "#00FF41",
-    accent: "#00FF41",
-    bgOpacity: 0.96,
-    borderRadius: 2,
-    borderWidth: 1,
-    glowIntensity: 0.9,
-  },
-  {
-    id: "ice",
-    label: "Лёд",
-    color: "#7DD8FF",
-    accent: "#7DD8FF",
-    bgOpacity: 0.9,
-    borderRadius: 14,
-    borderWidth: 1,
-    glowIntensity: 0.65,
-  },
-  {
-    id: "gold",
-    label: "Золото",
-    color: "#FFB800",
-    accent: "#FFB800",
-    bgOpacity: 0.97,
-    borderRadius: 5,
-    borderWidth: 2,
-    glowIntensity: 1.0,
+    glowIntensity: 0,
+    anim: "none",
   },
 ] as const;
 
 /** Оценка натурального размера карточки (px, база 1920×1080 при зуме 1).
     Точный размер приходит из предпросмотра через postMessage. */
 const WIDGET_EST: Record<WidgetCardKey, { w: number; h: number }> = {
-  guildA: { w: 360, h: 92 },
-  guildB: { w: 360, h: 92 },
-  score: { w: 220, h: 140 },
-  playerA: { w: 440, h: 118 },
-  playerB: { w: 440, h: 118 },
-  rounds: { w: 170, h: 112 },
+  guildA: { w: 400, h: 100 },
+  guildB: { w: 400, h: 100 },
+  score: { w: 220, h: 84 },
+  playerA: { w: 400, h: 148 },
+  playerB: { w: 400, h: 148 },
+  rounds: { w: 220, h: 72 },
   anim: { w: 1920, h: 1080 },
-};
-
-/** Дефолтная раскладка (должна совпадать с DEF в route.ts виджета). */
-const WIDGET_DEF: Record<WidgetCardKey, WidgetLayoutItem> = {
-  guildA: { x: 2.5, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  guildB: { x: 66.7, y: 4.6, ws: 1, on: true, w: 360, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  score: { x: 40.8, y: 4.6, ws: 1, on: true, w: 220, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  playerA: { x: 2.5, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  playerB: { x: 58.2, y: 17.4, ws: 1, on: true, w: 440, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  rounds: { x: 43.3, y: 18.3, ws: 1, on: true, w: 170, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
-  anim: { x: 0, y: 0, ws: 1, on: true, w: 0, h: 0, zoom: 1, bgOpacity: 0.94, accent: "", skin: "arena", borderWidth: 1, borderRadius: 6, glowIntensity: 0.6, glowSpeed: 2.8, rgbSpeed: 7, anim: "default", animSpeed: 600 },
 };
 
 const ANIM_OPTIONS: Array<{ v: WidgetAnimStyle; label: string }> = [
@@ -1593,81 +1498,37 @@ type WidgetPatch = {
 const WIDGET_THEMES = [
   {
     id: "arena",
-    label: "Арена",
-    description: "Фирменный жёлтый",
-    accent: "#FFDD00",
-    bg: "#050609",
-    style: { skin: "arena" as const, borderRadius: 4, borderWidth: 1, bgOpacity: 0.96, glowIntensity: 0.45, anim: "default" as const },
+    label: "FFCL",
+    description: "Тёмные карточки, оранжевый акцент",
+    accent: WIDGET_DEFAULT_ACCENT,
+    bg: "#000000",
+    style: {
+      skin: "arena" as const,
+      borderRadius: 8,
+      borderWidth: 1,
+      bgOpacity: WIDGET_DEFAULT_BG_OPACITY,
+      glowIntensity: 0,
+    },
   },
   {
-    id: "neon",
-    label: "Неон",
-    description: "Бирюза, сетка и пульс",
-    accent: "#00E5CF",
-    bg: "#061016",
-    style: { skin: "neon" as const, borderRadius: 14, borderWidth: 1, bgOpacity: 0.9, glowIntensity: 1.15, anim: "glow" as const },
-  },
-  {
-    id: "fire",
-    label: "Пламя",
-    description: "Жар, огненный край",
-    accent: "#FF4B24",
-    bg: "#140806",
-    style: { skin: "fire" as const, borderRadius: 2, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 0.7, anim: "flash" as const },
-  },
-  {
-    id: "violet",
-    label: "Астрал",
-    description: "Фиолетовый контур",
-    accent: "#B078FF",
-    bg: "#0C0618",
-    style: { skin: "violet" as const, borderRadius: 12, borderWidth: 1, bgOpacity: 0.92, glowIntensity: 0.9, anim: "glow" as const },
-  },
-  {
-    id: "blood",
-    label: "Кровь",
-    description: "Агрессивный красный",
-    accent: "#FF1744",
-    bg: "#120208",
-    style: { skin: "blood" as const, borderRadius: 3, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 0.8, anim: "flash" as const },
-  },
-  {
-    id: "matrix",
-    label: "Матрица",
-    description: "Зелёный код, дождь символов",
-    accent: "#00FF41",
-    bg: "#020D04",
-    style: { skin: "matrix" as const, borderRadius: 2, borderWidth: 1, bgOpacity: 0.96, glowIntensity: 0.9, anim: "glow" as const },
-  },
-  {
-    id: "ice",
-    label: "Лёд",
-    description: "Морозный иней и блик",
-    accent: "#7DD8FF",
-    bg: "#060E18",
-    style: { skin: "ice" as const, borderRadius: 14, borderWidth: 1, bgOpacity: 0.9, glowIntensity: 0.65, anim: "glow" as const },
-  },
-  {
-    id: "gold",
-    label: "Золото",
-    description: "Чемпионский блеск",
-    accent: "#FFB800",
-    bg: "#100A00",
-    style: { skin: "gold" as const, borderRadius: 5, borderWidth: 2, bgOpacity: 0.97, glowIntensity: 1.0, anim: "glow" as const },
-  },
-  {
-    id: "clean",
-    label: "Минимал",
-    description: "Спокойный и строгий",
-    accent: "#E9EDF2",
-    bg: "#101216",
-    style: { skin: "glass" as const, borderRadius: 3, borderWidth: 1, bgOpacity: 0.98, glowIntensity: 0, anim: "fade" as const },
+    id: "transparent",
+    label: "Прозрачная",
+    description: "Без фона поверх игры",
+    accent: WIDGET_DEFAULT_ACCENT,
+    bg: "transparent",
+    style: {
+      skin: "arena" as const,
+      borderRadius: 8,
+      borderWidth: 1,
+      bgOpacity: WIDGET_DEFAULT_BG_OPACITY,
+      glowIntensity: 0,
+    },
   },
 ] as const;
 
 function defaultWidgetCfg(): WidgetLayoutConfig {
   return {
-    keys: JSON.parse(JSON.stringify(WIDGET_DEF)) as WidgetLayoutConfig["keys"],
+    keys: JSON.parse(JSON.stringify(WIDGET_DEFAULT_LAYOUT)) as WidgetLayoutConfig["keys"],
     animGlobal: true,
     animPopScore: true,
   };
@@ -1732,9 +1593,9 @@ function WidgetPanel({ userId }: { userId: string | null }) {
   const token = data?.token ?? "";
   const zarubaId = data?.zarubaId ?? null;
 
-  const [accent, setAccent] = useState("#FFDD00");
+  const [accent, setAccent] = useState(WIDGET_DEFAULT_ACCENT);
   const [bg, setBg] = useState("#000000");
-  const [scale, setScale] = useState<number>(1.25);
+  const [scale, setScale] = useState<number>(1);
   const [copied, setCopied] = useState<string | null>(null);
   const [advancedKey, setAdvancedKey] = useState<WidgetCardKey | null>(null);
   const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => defaultWidgetCfg());
@@ -1887,8 +1748,6 @@ function WidgetPanel({ userId }: { userId: string | null }) {
     };
     const keys: Record<string, Partial<WidgetLayoutItem>> = {};
     for (const { key } of WIDGET_LIST) keys[key] = styling;
-    const enableAnimations =
-      theme.style.anim === "glow" || theme.style.anim === "flash";
     setAccent(theme.accent);
     setBg(theme.bg);
     setCfg((current) => {
@@ -1898,7 +1757,6 @@ function WidgetPanel({ userId }: { userId: string | null }) {
       }
       return {
         ...current,
-        ...(enableAnimations ? { animGlobal: true } : {}),
         keys: nextKeys,
       };
     });
@@ -1907,7 +1765,6 @@ function WidgetPanel({ userId }: { userId: string | null }) {
         accent: theme.accent,
         bg: theme.bg,
         keys,
-        ...(enableAnimations ? { animGlobal: true } : {}),
       },
       true,
     );
@@ -1956,7 +1813,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
   }
 
   function resetItem(key: WidgetCardKey) {
-    setItem(key, { ...WIDGET_DEF[key] }, true);
+    setItem(key, { ...WIDGET_DEFAULT_LAYOUT[key] }, true);
   }
 
   function resetAll() {
@@ -2014,10 +1871,10 @@ function WidgetPanel({ userId }: { userId: string | null }) {
     >
       <div className="space-y-4 p-4">
         {/* Стабильная ссылка — главная фишка */}
-        <div className="rounded-md border border-[#FFDD00]/40 bg-[#FFDD00]/5 px-3 py-2.5">
+        <div className="rounded-md border border-[#FF5500]/35 bg-[#FF5500]/5 px-3 py-2.5">
           <div className="flex items-center gap-2">
-            <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FFDD00]" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFDD00]">
+            <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FF5500]" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF5500]">
               Одна ссылка на все зарубы
             </span>
           </div>
@@ -2122,10 +1979,9 @@ function WidgetPanel({ userId }: { userId: string | null }) {
 
         <div className="space-y-2 rounded-md border border-border bg-black/40 p-3">
           <div>
-            <Label>Готовые стили виджета</Label>
+            <Label>Готовая тема</Label>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Выбери оформление — цвета, форма карточек и свечение применятся сразу.
-              Позиции, размеры и видимость статистики останутся твоими.
+              Выбери тёмную или прозрачную тему. Раскладка и статистика останутся без изменений.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -2143,14 +1999,16 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                   )}
                 >
                   <span
-                    className={`widget-skin-preview widget-skin-preview--${theme.style.skin} widget-theme-swatch`}
+                    className="flex h-9 w-14 shrink-0 flex-col justify-center gap-0.5 rounded border px-1"
+                    style={{
+                      backgroundColor: theme.bg === "transparent" ? "#14181D" : theme.bg,
+                      borderColor: theme.accent,
+                    }}
                     aria-hidden="true"
                   >
-                    <span className="widget-skin-preview__label">FFCL</span>
-                    <span className="widget-skin-preview__score">
-                      <b>4</b><i>:</i><b>2</b>
-                    </span>
-                    <span className="widget-skin-preview__meter" />
+                    <span className="text-[7px] font-bold tracking-wider" style={{ color: theme.accent }}>FFCL</span>
+                    <span className="text-[9px] font-bold tabular-nums text-white">4 : 2</span>
+                    <span className="h-0.5 w-full" style={{ backgroundColor: theme.accent }} />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[11px] font-semibold">{theme.label}</span>
@@ -2318,7 +2176,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">
             <input
               type="checkbox"
-              className="h-3.5 w-3.5 accent-[#FFDD00]"
+              className="h-3.5 w-3.5 accent-[#FF5500]"
               checked={cfg.animGlobal}
               onChange={(e) => setGlobal({ animGlobal: e.target.checked })}
             />
@@ -2327,7 +2185,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">
             <input
               type="checkbox"
-              className="h-3.5 w-3.5 accent-[#FFDD00]"
+              className="h-3.5 w-3.5 accent-[#FF5500]"
               checked={cfg.animPopScore}
               onChange={(e) => setGlobal({ animPopScore: e.target.checked })}
             />
@@ -2439,14 +2297,16 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                             )}
                           >
                             <span
-                              className={`widget-skin-preview widget-skin-preview--${style.id}`}
+                              className="flex h-9 w-full flex-col justify-center gap-0.5 rounded border px-2"
+                              style={{
+                                backgroundColor: "#14181D",
+                                borderColor: style.color,
+                              }}
                               aria-hidden="true"
                             >
-                              <span className="widget-skin-preview__label">FFCL · LIVE</span>
-                              <span className="widget-skin-preview__score">
-                                <b>4</b><i>:</i><b>2</b>
-                              </span>
-                              <span className="widget-skin-preview__meter" />
+                              <span className="text-[7px] font-bold tracking-wider" style={{ color: style.color }}>FFCL · LIVE</span>
+                              <span className="text-[9px] font-bold tabular-nums text-white">4 : 2</span>
+                              <span className="h-0.5 w-1/3" style={{ backgroundColor: style.color }} />
                             </span>
                             <span className="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold">
                               <span
@@ -2531,7 +2391,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                           Фон, прозрачность
                         </Label>
                         <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">
-                          {Math.round((it.bgOpacity ?? 0.94) * 100)}%
+                          {Math.round((it.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY) * 100)}%
                         </span>
                       </div>
                       <Slider
@@ -2539,7 +2399,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                         min={0}
                         max={1}
                         step={0.05}
-                        value={[it.bgOpacity ?? 0.94]}
+                        value={[it.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY]}
                         onValueChange={([v]) =>
                           setItem(key, { bgOpacity: Math.round(v * 100) / 100 })
                         }
@@ -2556,7 +2416,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                       <input
                         id={`${key}-accent`}
                         type="checkbox"
-                        className="h-3.5 w-3.5 accent-[#FFDD00]"
+                        className="h-3.5 w-3.5 accent-[#FF5500]"
                         checked={!!it.accent}
                         onChange={(e) =>
                           setItem(key, { accent: e.target.checked ? it.accent || accent : "" }, true)
@@ -2580,7 +2440,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                         Анимация
                       </Label>
                       <Select
-                        value={it.anim ?? "default"}
+                        value={it.anim ?? (key === "anim" ? "default" : "none")}
                         onValueChange={(v) => setItem(key, { anim: v as WidgetAnimStyle }, true)}
                       >
                         <SelectTrigger
@@ -2601,7 +2461,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
 
                     <NumField
                       label="Скорость, мс"
-                      value={it.animSpeed ?? 600}
+                      value={it.animSpeed ?? 220}
                       min={150}
                       max={3000}
                       step={50}
@@ -2611,7 +2471,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                     <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
                       <input
                         type="checkbox"
-                        className="h-3.5 w-3.5 accent-[#FFDD00]"
+                        className="h-3.5 w-3.5 accent-[#FF5500]"
                         checked={it.on}
                         onChange={(e) => setItem(key, { on: e.target.checked }, true)}
                       />
@@ -2630,7 +2490,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                           <label key={f} className="flex cursor-pointer items-center gap-1 text-[11px]">
                             <input
                               type="checkbox"
-                              className="h-3 w-3 accent-[#FFDD00]"
+                              className="h-3 w-3 accent-[#FF5500]"
                               checked={checked}
                               onChange={(e) => {
                                 const fields: WidgetPlayerFields = {
@@ -2697,7 +2557,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                     <div className="space-y-2">
                       <Label>Эффект подсветки</Label>
                       <Select
-                        value={item.anim ?? "default"}
+                        value={item.anim ?? (advancedKey === "anim" ? "default" : "none")}
                         onValueChange={(value) => setItem(advancedKey, { anim: value as WidgetAnimStyle }, true)}
                       >
                         <SelectTrigger aria-label={`Эффект подсветки: ${label}`}>
@@ -2713,8 +2573,8 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                     <div className="grid gap-4 sm:grid-cols-2">
                       {([
                         { label: "Толщина рамки, px", value: item.borderWidth ?? 1, min: 0, max: 8, step: 0.5, field: "borderWidth" },
-                        { label: "Скругление, px", value: item.borderRadius ?? 6, min: 0, max: 32, step: 1, field: "borderRadius" },
-                        { label: "Сила свечения", value: item.glowIntensity ?? 0.6, min: 0, max: 2, step: 0.05, field: "glowIntensity" },
+                        { label: "Скругление, px", value: item.borderRadius ?? 8, min: 0, max: 32, step: 1, field: "borderRadius" },
+                        { label: "Сила свечения", value: item.glowIntensity ?? 0, min: 0, max: 2, step: 0.05, field: "glowIntensity" },
                         { label: "Скорость свечения, сек", value: item.glowSpeed ?? 2.8, min: 0.5, max: 12, step: 0.1, field: "glowSpeed" },
                         { label: "Скорость RGB, сек", value: item.rgbSpeed ?? 7, min: 1, max: 20, step: 0.5, field: "rgbSpeed" },
                       ] as const).map((setting) => (

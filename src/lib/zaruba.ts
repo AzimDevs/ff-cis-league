@@ -14,6 +14,16 @@ import {
   TP_REASONS as TP_PRESETS,
   ZARUBA_FORMATS as FORMATS,
 } from "@/lib/zaruba-constants";
+import {
+  isPreviousWidgetLayout,
+  isPreviousWidgetLayoutJson,
+  migrateWidgetLayoutItem,
+  WIDGET_DEFAULT_ACCENT,
+  WIDGET_DEFAULT_BG_OPACITY,
+  WIDGET_DEFAULT_LAYOUT,
+  WIDGET_LAYOUT_KEYS,
+  type WidgetLayoutKey,
+} from "@/lib/widget-layout";
 import type {
   WidgetAnimStyle,
   WidgetCardSkin,
@@ -47,42 +57,12 @@ const sideOf = (s: ZarubaSide) => (s === "A" ? "A" : "B");
 /* Widget layout: positions/sizes/scale/visibility live on the server   */
 /* ------------------------------------------------------------------ */
 
-export const WIDGET_KEYS = [
-  "guildA",
-  "guildB",
-  "score",
-  "playerA",
-  "playerB",
-  "rounds",
-  "anim",
-] as const;
+export const WIDGET_KEYS = WIDGET_LAYOUT_KEYS;
 
-export type WidgetKey = (typeof WIDGET_KEYS)[number];
+export type WidgetKey = WidgetLayoutKey;
 
 /** Player-card keys — the only widgets with per-field visibility. */
 const PLAYER_KEYS: readonly string[] = ["playerA", "playerB"];
-
-/** Дефолтная композиция 1920x1080: якоря карточек (в %) и px-бокс. */
-const WIDGET_DEFAULT_POS: Record<WidgetKey, { x: number; y: number }> = {
-  guildA: { x: 2.5, y: 4.6 },
-  guildB: { x: 66.7, y: 4.6 },
-  score: { x: 40.8, y: 4.6 },
-  playerA: { x: 2.5, y: 17.4 },
-  playerB: { x: 58.2, y: 17.4 },
-  rounds: { x: 43.3, y: 18.3 },
-  anim: { x: 0, y: 0 },
-};
-
-/** Default card box in px (inner layout space, before zoom), 1920x1080 base. */
-const WIDGET_DEFAULT_SIZE: Record<WidgetKey, { w: number; h: number }> = {
-  guildA: { w: 360, h: 0 },
-  guildB: { w: 360, h: 0 },
-  score: { w: 220, h: 0 },
-  playerA: { w: 440, h: 0 },
-  playerB: { w: 440, h: 0 },
-  rounds: { w: 170, h: 0 },
-  anim: { w: 0, h: 0 },
-};
 
 const PLAYER_FIELDS = [
   "wr",
@@ -99,27 +79,7 @@ const PLAYER_FIELDS = [
 ] as const;
 
 function defaultLayoutItem(key: WidgetKey): WidgetLayoutItem {
-  const size = WIDGET_DEFAULT_SIZE[key] ?? { w: 0, h: 0 };
-  const pos = WIDGET_DEFAULT_POS[key] ?? { x: 0, y: 0 };
-  return {
-    x: pos.x,
-    y: pos.y,
-    ws: 1,
-    on: true,
-    w: size.w,
-    h: size.h,
-    zoom: 1,
-    bgOpacity: 0.94,
-    accent: "",
-    skin: "arena",
-    borderWidth: 1,
-    borderRadius: 6,
-    glowIntensity: 0.6,
-    glowSpeed: 2.8,
-    rgbSpeed: 7,
-    anim: "default",
-    animSpeed: 600,
-  };
+  return { ...WIDGET_DEFAULT_LAYOUT[key] };
 }
 
 function parseFields(v: unknown): WidgetPlayerFields | undefined {
@@ -151,9 +111,11 @@ export function parseWidgetLayout(raw: string | null): WidgetLayoutConfig | null
     };
     if (!data || typeof data !== "object" || !data.keys) return null;
     const keys: WidgetLayoutMap = {};
+    const migrateDefaults = isPreviousWidgetLayout(data.keys);
     for (const k of WIDGET_KEYS) {
-      const it = data.keys[k] as Partial<WidgetLayoutItem> | undefined;
-      if (!it || typeof it !== "object") continue;
+      const rawItem = data.keys[k] as Partial<WidgetLayoutItem> | undefined;
+      if (!rawItem || typeof rawItem !== "object") continue;
+      const it = migrateDefaults ? migrateWidgetLayoutItem(k, rawItem) : rawItem;
       const def = defaultLayoutItem(k);
       const defW = def.w ?? 0;
       const defH = def.h ?? 0;
@@ -170,21 +132,21 @@ export function parseWidgetLayout(raw: string | null): WidgetLayoutConfig | null
         w,
         h: it.h !== undefined ? clampNum(it.h, 0, 2000, defH) : defH,
         zoom: clampNum(it.zoom, 0.4, 3, 1),
-        bgOpacity: clampNum(it.bgOpacity, 0, 1, 0.94),
+        bgOpacity: clampNum(it.bgOpacity, 0, 1, def.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY),
         accent:
           typeof it.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(it.accent)
             ? it.accent
             : "",
         skin: parseWidgetSkin(it.skin),
-        borderWidth: clampNum(it.borderWidth, 0, 8, 1),
-        borderRadius: clampNum(it.borderRadius, 0, 32, 6),
-        glowIntensity: clampNum(it.glowIntensity, 0, 2, 0.6),
-        glowSpeed: clampNum(it.glowSpeed, 0.5, 12, 2.8),
-        rgbSpeed: clampNum(it.rgbSpeed, 1, 20, 7),
+        borderWidth: clampNum(it.borderWidth, 0, 8, def.borderWidth ?? 1),
+        borderRadius: clampNum(it.borderRadius, 0, 32, def.borderRadius ?? 8),
+        glowIntensity: clampNum(it.glowIntensity, 0, 2, def.glowIntensity ?? 0),
+        glowSpeed: clampNum(it.glowSpeed, 0.5, 12, def.glowSpeed ?? 2.8),
+        rgbSpeed: clampNum(it.rgbSpeed, 1, 20, def.rgbSpeed ?? 7),
         anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(it.anim as string)
           ? (it.anim as WidgetAnimStyle)
-          : "default",
-        animSpeed: clampNum(it.animSpeed, 150, 3000, 600),
+          : def.anim ?? "none",
+        animSpeed: clampNum(it.animSpeed, 150, 3000, def.animSpeed ?? 220),
         fields: PLAYER_KEYS.includes(k) ? parseFields(it.fields) : undefined,
       };
     }
@@ -248,10 +210,10 @@ export async function updateWidgetLayout(
         h: clampNum(item.h ?? prev.h ?? 0, 0, 2000, prev.h ?? 0),
         zoom: clampNum(item.zoom ?? prev.zoom ?? 1, 0.4, 3, prev.zoom ?? 1),
         bgOpacity: clampNum(
-          item.bgOpacity ?? prev.bgOpacity ?? 0.94,
+          item.bgOpacity ?? prev.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY,
           0,
           1,
-          prev.bgOpacity ?? 0.94,
+          prev.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY,
         ),
         accent:
           item.accent !== undefined
@@ -261,14 +223,14 @@ export async function updateWidgetLayout(
             : prev.accent ?? "",
         skin: parseWidgetSkin(item.skin ?? prev.skin),
         borderWidth: clampNum(item.borderWidth ?? prev.borderWidth, 0, 8, prev.borderWidth ?? 1),
-        borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 6),
-        glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0.6),
+        borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 8),
+        glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0),
         glowSpeed: clampNum(item.glowSpeed ?? prev.glowSpeed, 0.5, 12, prev.glowSpeed ?? 2.8),
         rgbSpeed: clampNum(item.rgbSpeed ?? prev.rgbSpeed, 1, 20, prev.rgbSpeed ?? 7),
         anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(item.anim as string)
           ? (item.anim as WidgetAnimStyle)
-          : prev.anim ?? "default",
-        animSpeed: clampNum(item.animSpeed ?? prev.animSpeed, 150, 3000, prev.animSpeed ?? 600),
+          : prev.anim ?? "none",
+        animSpeed: clampNum(item.animSpeed ?? prev.animSpeed, 150, 3000, prev.animSpeed ?? 220),
         fields:
           PLAYER_KEYS.includes(k) && item.fields !== undefined
             ? parseFields(item.fields)
@@ -620,6 +582,7 @@ async function widgetState(z: {
   const layout = ownerCfg
     ? { keys: ownerCfg.keys, animGlobal: ownerCfg.animGlobal, animPopScore: ownerCfg.animPopScore }
     : parseWidgetLayout(z.widgetLayout);
+  const previousDefaults = !ownerCfg && isPreviousWidgetLayoutJson(z.widgetLayout);
 
   return {
     id: z.id,
@@ -664,9 +627,19 @@ async function widgetState(z: {
         }
       : null,
     widget: {
-      accent: ownerCfg ? ownerCfg.accent : z.widgetAccent,
+      accent:
+        ownerCfg
+          ? ownerCfg.accent
+          : previousDefaults && z.widgetAccent.toUpperCase() === "#FFDD00"
+            ? WIDGET_DEFAULT_ACCENT
+            : z.widgetAccent,
       bg: ownerCfg ? ownerCfg.bg : z.widgetBg,
-      scale: ownerCfg ? ownerCfg.scale : z.widgetScale,
+      scale:
+        ownerCfg
+          ? ownerCfg.scale
+          : previousDefaults && z.widgetScale === 1.25
+            ? 1
+            : z.widgetScale,
       layout,
     },
     updatedAt: z.updatedAt.toISOString(),
@@ -1882,6 +1855,7 @@ export function parseUserWidgetCfg(raw: string | null): WidgetUserConfig {
   if (!raw) return def;
   try {
     const data = JSON.parse(raw) as Partial<WidgetUserConfig>;
+    const previousLayout = data.keys ? isPreviousWidgetLayout(data.keys) : false;
     const layout = data.keys
       ? parseWidgetLayout(
           JSON.stringify({
@@ -1892,17 +1866,24 @@ export function parseUserWidgetCfg(raw: string | null): WidgetUserConfig {
         )
       : null;
     const idleRaw = (data.idle ?? {}) as Partial<WidgetIdleData>;
+    const storedAccent =
+      typeof data.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(data.accent)
+        ? data.accent
+        : def.accent;
     return {
       accent:
-        typeof data.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(data.accent)
-          ? data.accent
-          : def.accent,
+        previousLayout && storedAccent === "#FFDD00" ? WIDGET_DEFAULT_ACCENT : storedAccent,
       bg:
         data.bg === "transparent" ||
         (typeof data.bg === "string" && /^#[0-9A-Fa-f]{6}$/.test(data.bg))
           ? data.bg
           : def.bg,
-      scale: clampNum(data.scale, 0.5, 2.5, def.scale),
+      scale: clampNum(
+        previousLayout && data.scale === 1.25 ? def.scale : data.scale,
+        0.5,
+        2.5,
+        def.scale,
+      ),
       keys: layout ? layout.keys : def.keys,
       animGlobal: layout ? layout.animGlobal : def.animGlobal,
       animPopScore: layout ? layout.animPopScore : def.animPopScore,
@@ -1924,9 +1905,9 @@ export function defaultWidgetUserCfg(): WidgetUserConfig {
     keys[k] = defaultLayoutItem(k);
   }
   return {
-    accent: "#FFDD00",
+    accent: WIDGET_DEFAULT_ACCENT,
     bg: "#000000",
-    scale: 1.25,
+    scale: 1,
     keys,
     animGlobal: true,
     animPopScore: true,
@@ -1998,7 +1979,12 @@ export async function updateUserWidgetCfg(
         w: clampNum(item.w ?? prev.w ?? 0, 0, 2000, prev.w ?? 0),
         h: clampNum(item.h ?? prev.h ?? 0, 0, 2000, prev.h ?? 0),
         zoom: clampNum(item.zoom ?? prev.zoom ?? 1, 0.4, 3, prev.zoom ?? 1),
-        bgOpacity: clampNum(item.bgOpacity ?? prev.bgOpacity ?? 0.94, 0, 1, prev.bgOpacity ?? 0.94),
+        bgOpacity: clampNum(
+          item.bgOpacity ?? prev.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY,
+          0,
+          1,
+          prev.bgOpacity ?? WIDGET_DEFAULT_BG_OPACITY,
+        ),
         accent:
           item.accent !== undefined
             ? typeof item.accent === "string" && /^#[0-9A-Fa-f]{6}$/.test(item.accent)
@@ -2006,14 +1992,14 @@ export async function updateUserWidgetCfg(
               : ""
             : prev.accent ?? "",
         borderWidth: clampNum(item.borderWidth ?? prev.borderWidth, 0, 8, prev.borderWidth ?? 1),
-        borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 6),
-        glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0.6),
+        borderRadius: clampNum(item.borderRadius ?? prev.borderRadius, 0, 32, prev.borderRadius ?? 8),
+        glowIntensity: clampNum(item.glowIntensity ?? prev.glowIntensity, 0, 2, prev.glowIntensity ?? 0),
         glowSpeed: clampNum(item.glowSpeed ?? prev.glowSpeed, 0.5, 12, prev.glowSpeed ?? 2.8),
         rgbSpeed: clampNum(item.rgbSpeed ?? prev.rgbSpeed, 1, 20, prev.rgbSpeed ?? 7),
         anim: (WIDGET_ANIM_STYLES as readonly string[]).includes(item.anim as string)
           ? (item.anim as WidgetAnimStyle)
-          : prev.anim ?? "default",
-        animSpeed: clampNum(item.animSpeed ?? prev.animSpeed, 150, 3000, prev.animSpeed ?? 600),
+          : prev.anim ?? "none",
+        animSpeed: clampNum(item.animSpeed ?? prev.animSpeed, 150, 3000, prev.animSpeed ?? 220),
         fields:
           PLAYER_KEYS.includes(k) && item.fields !== undefined
             ? parseFields(item.fields)
