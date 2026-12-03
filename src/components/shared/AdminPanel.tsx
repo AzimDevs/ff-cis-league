@@ -82,6 +82,8 @@ import { fetchJson } from "@/lib/api-client";
 import { fileToBannerDataUrl } from "@/lib/avatar-client";
 import { CONTACT_LABELS } from "@/lib/defaults";
 import { isPlayerPlatform, PLATFORMS, platformLabel, type PlayerPlatform } from "@/lib/platform";
+import { COUNTRIES } from "@/lib/countries";
+import { Switch } from "@/components/ui/switch";
 import type {
   AdminStreamerRow,
   AdminUserRow,
@@ -304,6 +306,8 @@ function CreateUserDialog({
   const [streak, setStreak] = useState("0");
   const [platform, setPlatform] = useState<PlayerPlatform | "none">("none");
   const [guildId, setGuildId] = useState("none");
+  const [country, setCountry] = useState("none");
+  const [verified, setVerified] = useState(false);
   const [nickError, setNickError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -318,6 +322,8 @@ function CreateUserDialog({
       setStreak("0");
       setPlatform("none");
       setGuildId("none");
+      setCountry("none");
+      setVerified(false);
       setNickError(null);
     }
   }, [open]);
@@ -346,6 +352,8 @@ function CreateUserDialog({
               winStreak: toInt(streak),
               platform: platform === "none" ? null : platform,
               guildId: guildId === "none" ? null : guildId,
+              country: country === "none" ? null : country,
+              verified,
             };
       await fetchJson("/api/admin/users", {
         method: "POST",
@@ -431,6 +439,22 @@ function CreateUserDialog({
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-create-country">Страна</Label>
+                <Select value={country} onValueChange={setCountry}>
+                  <SelectTrigger id="admin-create-country" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Не указана</SelectItem>
+                    {COUNTRIES.map((item) => (
+                      <SelectItem key={item.code} value={item.code}>
+                        {item.flag} {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="admin-create-wins">Победы</Label>
@@ -489,6 +513,17 @@ function CreateUserDialog({
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface-1 px-3 py-2.5">
+                <div className="min-w-0">
+                  <Label htmlFor="admin-create-verified" className="text-[13px]">
+                    Верификация (оригинал, не фейк)
+                  </Label>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Подтверждает: за этим ником играет настоящий игрок
+                  </p>
+                </div>
+                <Switch id="admin-create-verified" checked={verified} onCheckedChange={setVerified} />
               </div>
             </>
           )}
@@ -706,6 +741,8 @@ function EditUserDialog({
   const [streak, setStreak] = useState("0");
   const [platform, setPlatform] = useState<PlayerPlatform | "none">("none");
   const [guildId, setGuildId] = useState("none");
+  const [country, setCountry] = useState("none");
+  const [verified, setVerified] = useState(false);
   const [nickError, setNickError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -720,6 +757,8 @@ function EditUserDialog({
       setStreak(user.role === "ADMIN" ? "0" : String(user.winStreak));
       setPlatform(user.role === "ADMIN" ? "none" : adminPlatformValue(user.platform));
       setGuildId(user.role === "ADMIN" ? "none" : user.guildId ?? "none");
+      setCountry(user.role === "ADMIN" ? "none" : user.country ?? "none");
+      setVerified(user.role !== "ADMIN" && user.verified);
       setNickError(null);
     }
   }, [user]);
@@ -755,6 +794,8 @@ function EditUserDialog({
               winStreak: toInt(streak),
               platform: platform === "none" ? null : platform,
               guildId: guildId === "none" ? null : guildId,
+              country: country === "none" ? null : country,
+              verified,
             };
       await fetchJson("/api/admin/users", {
         method: "PATCH",
@@ -905,6 +946,17 @@ function EditUserDialog({
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-surface-1 px-3 py-2.5">
+                <div className="min-w-0">
+                  <Label htmlFor="admin-user-verified" className="text-[13px]">
+                    Верификация (оригинал, не фейк)
+                  </Label>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Подтверждает: за этим ником играет настоящий игрок
+                  </p>
+                </div>
+                <Switch id="admin-user-verified" checked={verified} onCheckedChange={setVerified} />
               </div>
             </>
           )}

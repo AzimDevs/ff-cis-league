@@ -29,6 +29,10 @@ model User {
   bannerUpdatedAt DateTime?
   widgetToken     String?   @unique
   widgetCfg       String?
+  // Страна игрока (ISO-код из src/lib/countries.ts): "ru" | "ua" | ... | null
+  country   String?
+  // Верификация от администрации: игрок — оригинал, а не фейк-подражатель
+  verified  Boolean   @default(false)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   guildId   String?

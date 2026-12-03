@@ -19,6 +19,8 @@ export async function GET() {
       losses: true,
       winStreak: true,
       hasAvatar: true,
+      country: true,
+      verified: true,
     },
   })
   const players: LeaderboardPlayer[] = top.map((u, i) => ({
@@ -33,6 +35,8 @@ export async function GET() {
     level: getLevel(u.elo),
     winrate: winrate(u.wins, u.losses),
     hasAvatar: u.hasAvatar,
+    country: u.country,
+    verified: u.verified,
   }))
   return NextResponse.json(
     { players },

@@ -53,12 +53,25 @@ export function useLogin() {
 export function useRegister() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { nickname: string; password: string }) =>
+    mutationFn: (vars: { nickname: string; password: string; country?: string | null }) =>
       fetchJson<{ user: PublicUser }>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify(vars),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}
+
+/** Игрок сам указывает свою страну. Верификацию выставляет только админ. */
+export function useSetCountry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (country: string | null) =>
+      fetchJson<{ user: PublicUser }>("/api/profile/country", {
+        method: "PATCH",
+        body: JSON.stringify({ country }),
+      }),
+    onSuccess: () => qc.invalidateQueries(),
   });
 }
 

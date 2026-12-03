@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { hashPassword, requireAdmin } from '@/lib/auth'
 import { getTopRankMap, toPublicUser } from '@/lib/serialize'
 import { isPlayerPlatform } from '@/lib/platform'
+import { isValidCountryCode } from '@/lib/countries'
 import { validateNickname, validatePassword } from '@/lib/validation'
 import type { AdminUserRow } from '@/lib/types'
 
@@ -43,6 +44,8 @@ export async function POST(req: NextRequest) {
     winStreak?: number
     platform?: string | null
     guildId?: string | null
+    country?: string | null
+    verified?: boolean
   }
   try {
     body = await req.json()
@@ -101,6 +104,18 @@ export async function POST(req: NextRequest) {
     if (!guild) return NextResponse.json({ error: 'Гильдия не найдена' }, { status: 400 })
     stats.guildId = body.guildId
   }
+  if (role !== 'ADMIN' && body.country !== undefined) {
+    if (!isValidCountryCode(body.country)) {
+      return NextResponse.json({ error: 'Некорректная страна' }, { status: 400 })
+    }
+    stats.country = body.country ? String(body.country).toLowerCase() : null
+  }
+  if (role !== 'ADMIN' && body.verified !== undefined) {
+    if (typeof body.verified !== 'boolean') {
+      return NextResponse.json({ error: 'Некорректное значение верификации' }, { status: 400 })
+    }
+    stats.verified = body.verified
+  }
 
   await db.user.create({
     data: {
@@ -141,6 +156,8 @@ export async function PATCH(req: NextRequest) {
     winStreak?: number
     platform?: string | null
     guildId?: string | null
+    country?: string | null
+    verified?: boolean
   }
   try {
     body = await req.json()
@@ -183,6 +200,8 @@ export async function PATCH(req: NextRequest) {
   if (nextRole === 'ADMIN') {
     data.platform = null
     data.guildId = null
+    data.country = null
+    data.verified = false
   }
   if (nextRole !== 'ADMIN' && body.wins !== undefined) {
     if (!Number.isInteger(body.wins) || body.wins < 0 || body.wins > 1_000_000) {
@@ -222,6 +241,18 @@ export async function PATCH(req: NextRequest) {
       if (!guild) return NextResponse.json({ error: 'Гильдия не найдена' }, { status: 400 })
       data.guildId = body.guildId
     }
+  }
+  if (nextRole !== 'ADMIN' && body.country !== undefined) {
+    if (!isValidCountryCode(body.country)) {
+      return NextResponse.json({ error: 'Некорректная страна' }, { status: 400 })
+    }
+    data.country = body.country ? String(body.country).toLowerCase() : null
+  }
+  if (nextRole !== 'ADMIN' && body.verified !== undefined) {
+    if (typeof body.verified !== 'boolean') {
+      return NextResponse.json({ error: 'Некорректное значение верификации' }, { status: 400 })
+    }
+    data.verified = body.verified
   }
 
   await db.user.update({ where: { id: target.id }, data })

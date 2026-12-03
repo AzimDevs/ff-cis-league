@@ -13,6 +13,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/shared/Logo";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { COUNTRIES } from "@/lib/countries";
 import { useLogin, useMe, useRegister, useToastError } from "@/hooks/use-data";
 import { validateNickname, validatePassword } from "@/lib/validation";
 import { useUiStore } from "@/store/ui-store";
@@ -32,6 +40,7 @@ export function AuthModal() {
   const [nickname, setNickname] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [country, setCountry] = useState("none");
   const [show, setShow] = useState(false);
   const [nicknameError, setNicknameError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -83,7 +92,11 @@ export function AuthModal() {
     setConfirmError(confirmErr);
     if (nicknameErr || passwordErr || confirmErr) return;
     try {
-      await register.mutateAsync({ nickname: nickname.trim(), password });
+      await register.mutateAsync({
+        nickname: nickname.trim(),
+        password,
+        country: country === "none" ? null : country,
+      });
       toast.success("Карточка игрока создана!");
       resetErrors();
       closeAuth();
@@ -279,6 +292,23 @@ export function AuthModal() {
                 {confirmError && (
                   <p className="mt-1 text-xs text-loss">{confirmError}</p>
                 )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="auth-country">Страна</Label>
+                <Select value={country} onValueChange={setCountry}>
+                  <SelectTrigger id="auth-country" className="h-11 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Не указана (можно выбрать позже)</SelectItem>
+                    {COUNTRIES.map((item) => (
+                      <SelectItem key={item.code} value={item.code}>
+                        {item.flag} {item.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <Button

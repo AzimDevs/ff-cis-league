@@ -20,6 +20,9 @@ export interface PublicUserBase {
 
 export interface PublicAdminUser extends PublicUserBase {
   role: 'ADMIN'
+  /** У админов страны и верификации нет — поля всегда отсутствуют. */
+  country?: null
+  verified?: false
 }
 
 export interface PublicPlayerUser extends PublicUserBase {
@@ -35,6 +38,10 @@ export interface PublicPlayerUser extends PublicUserBase {
   rank: number | null
   guild: GuildBrief | null
   platform: string | null
+  /** ISO-код страны из src/lib/countries.ts или null. */
+  country: string | null
+  /** Верификация от администрации: оригинальный игрок, не фейк. */
+  verified: boolean
 }
 
 export type PublicUser = PublicAdminUser | PublicPlayerUser
@@ -51,6 +58,10 @@ export interface LeaderboardPlayer {
   level: number
   winrate: number | null
   hasAvatar: boolean
+  /** ISO-код страны из src/lib/countries.ts или null. */
+  country: string | null
+  /** Верификация от администрации: оригинальный игрок, не фейк. */
+  verified: boolean
 }
 
 export interface GuildMemberCard {

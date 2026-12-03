@@ -25,6 +25,8 @@ export interface UserLike {
   winStreak: number
   headshots?: number
   platform?: string | null
+  country?: string | null
+  verified?: boolean
   hasAvatar?: boolean
   avatarUpdatedAt?: Date | null
   bannerUrl?: string | null
@@ -58,6 +60,8 @@ export function toPublicUser(user: UserLike, rankMap: Map<string, number>): Publ
     winrate: winrate(user.wins, user.losses),
     rank: rankMap.get(user.id) ?? null,
     guild,
+    country: user.country ?? null,
+    verified: user.verified ?? false,
     platform: user.platform ?? null,
   }
 }

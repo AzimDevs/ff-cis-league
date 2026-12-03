@@ -9,6 +9,8 @@ import { LevelChip } from "@/components/shared/LevelChip";
 import { PlayerAvatar } from "@/components/shared/PlayerAvatar";
 import { RankBadge } from "@/components/shared/RankBadge";
 import { PlatformChip } from "@/components/shared/PlatformChip";
+import { CountryFlag } from "@/components/shared/CountryFlag";
+import { VerifiedBadge } from "@/components/shared/VerifiedBadge";
 import { ProfileBanner } from "@/components/shared/ProfileBanner";
 import { RoleBadge } from "@/components/shared/RoleBadge";
 import { StatTile } from "@/components/shared/StatTile";
@@ -112,11 +114,13 @@ function AdminProfileBody({ player }: { player: PublicAdminUser }) {
             />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-display text-xl font-bold uppercase leading-tight md:text-2xl">
+            <h2 className="flex items-center gap-1.5 truncate font-display text-xl font-bold uppercase leading-tight md:text-2xl">
               {player.nickname}
+              {player.verified && <VerifiedBadge size="md" />}
             </h2>
-            <div className="mt-1.5">
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <RoleBadge role={player.role} />
+              <CountryFlag code={player.country} withName />
             </div>
           </div>
         </div>
@@ -178,12 +182,14 @@ function PlayerProfileBody({
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="truncate font-display text-xl font-bold uppercase leading-tight md:text-2xl">
+                <h2 className="flex items-center gap-1.5 truncate font-display text-xl font-bold uppercase leading-tight md:text-2xl">
                   {player.nickname}
+                  {player.verified && <VerifiedBadge size="md" />}
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <RoleBadge role={player.role} />
                   <PlatformChip platform={player.platform} />
+                  <CountryFlag code={player.country} withName />
                   {player.guild ? (
                     <span className="inline-flex items-center gap-1 rounded border border-border bg-accent px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                       <Swords className="h-3 w-3" />

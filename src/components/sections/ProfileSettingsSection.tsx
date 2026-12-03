@@ -14,14 +14,23 @@ import {
   Upload,
   X,
   Youtube,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import {
   useMe,
   useSetBanner,
+  useSetCountry,
   useSetStreamerEffect,
   useStreamerEffect,
   useStreamerProfile,
@@ -36,6 +45,8 @@ import {
   type StreamerEffectDef,
 } from "@/lib/streamer-effects";
 import { PROFILE_BANNERS } from "@/lib/profile-banners";
+import { COUNTRIES, getCountry } from "@/lib/countries";
+import { VerifiedBadge } from "@/components/shared/VerifiedBadge";
 import { cn } from "@/lib/utils";
 
 function EffectPreview({ effect }: { effect: StreamerEffectDef | null }) {
@@ -553,6 +564,76 @@ const LOCKED_GROUPS = [
   },
 ];
 
+/* ---------------- Страна и верификация ---------------- */
+
+function CountryBlock() {
+  const { data: me } = useMe();
+  const setCountry = useSetCountry();
+  const toastError = useToastError();
+  const mePlayer = me && me.role !== "ADMIN" ? me : null;
+
+  if (!mePlayer) return null;
+  const country = mePlayer.country ?? null;
+
+  return (
+    <article className="rounded-md border border-border bg-card p-4">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-accent">
+          <MapPin aria-hidden="true" className="h-4.5 w-4.5 text-white" />
+        </span>
+        <div>
+          <h3 className="font-display text-sm font-bold uppercase tracking-wide">
+            Страна
+          </h3>
+          <p className="text-[11px] text-muted-foreground">
+            Флаг показывается в топ-100 и на карточке игрока.
+          </p>
+        </div>
+        {mePlayer.verified && (
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded border border-brand/50 bg-surface-1 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-brand">
+            <VerifiedBadge size="sm" />
+            Оригинал
+          </span>
+        )}
+      </div>
+      <div className="mt-3 max-w-xs space-y-1.5">
+        <Select
+          value={country ?? "none"}
+          onValueChange={(v) =>
+            setCountry.mutate(v === "none" ? null : v, {
+              onSuccess: () => toast.success("Страна обновлена"),
+              onError: (e) => toastError(e, "Не удалось сохранить страну"),
+            })
+          }
+        >
+          <SelectTrigger aria-label="Твоя страна" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Не указана</SelectItem>
+            {COUNTRIES.map((item) => (
+              <SelectItem key={item.code} value={item.code}>
+                {item.flag} {item.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {country && (
+          <p className="text-[11px] text-muted-foreground">
+            Сейчас: {getCountry(country)?.flag} {getCountry(country)?.name}
+          </p>
+        )}
+        {!mePlayer.verified && (
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            Значок «оригинал» выдаёт администрация — он показывает, что за ником
+            играешь именно ты, а не подражатель.
+          </p>
+        )}
+      </div>
+    </article>
+  );
+}
+
 export function ProfileSettingsSection() {
   return (
     <div className="space-y-3">
@@ -565,6 +646,7 @@ export function ProfileSettingsSection() {
         <EffectsBlock />
         <StreamerLinksBlock />
         <BannerBlock />
+        <CountryBlock />
 
         {LOCKED_GROUPS.map((group) => {
           const Icon = group.icon;

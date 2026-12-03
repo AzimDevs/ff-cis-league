@@ -24,9 +24,16 @@ async function upsertUser(data: {
   losses?: number
   elo?: number
   winStreak?: number
+  country?: string
+  verified?: boolean
 }) {
   const existing = await prisma.user.findUnique({ where: { nickname: data.nickname } })
-  if (existing) return existing
+  if (existing) {
+    return prisma.user.update({
+      where: { id: existing.id },
+      data: { country: data.country ?? null, verified: data.verified ?? false },
+    })
+  }
   return prisma.user.create({
     data: {
       nickname: data.nickname,
@@ -36,6 +43,8 @@ async function upsertUser(data: {
       losses: data.losses ?? 0,
       elo: data.elo ?? 800,
       winStreak: data.winStreak ?? 0,
+      country: data.country ?? null,
+      verified: data.verified ?? false,
     },
   })
 }
@@ -78,18 +87,18 @@ async function main() {
 
   // ---- Demo players (so the top-100 / guilds look alive out of the box) ----
   const demoPlayers = [
-    { nickname: 'NeRo', elo: 2340, wins: 512, losses: 214, winStreak: 14 },
-    { nickname: 'SkyLorD', elo: 2185, wins: 430, losses: 201, winStreak: 9 },
-    { nickname: 'Vortex', elo: 2020, wins: 389, losses: 187, winStreak: 6 },
-    { nickname: 'KABAN', elo: 1930, wins: 350, losses: 176, winStreak: 11 },
-    { nickname: 'Mirage', elo: 1815, wins: 312, losses: 160, winStreak: 4 },
-    { nickname: 'PhoenixFF', elo: 1670, wins: 280, losses: 152, winStreak: 8 },
-    { nickname: 'Wolfy', elo: 1540, wins: 240, losses: 141, winStreak: 2 },
-    { nickname: 'Zed', elo: 1420, wins: 211, losses: 130, winStreak: 5 },
-    { nickname: 'Smile', elo: 1290, wins: 180, losses: 122, winStreak: 3 },
-    { nickname: 'Grom', elo: 1140, wins: 150, losses: 110, winStreak: 1 },
-    { nickname: 'Tracer', elo: 1010, wins: 120, losses: 95, winStreak: 6 },
-    { nickname: 'Kotik', elo: 900, wins: 90, losses: 80, winStreak: 0 },
+    { nickname: 'NeRo', elo: 2340, wins: 512, losses: 214, winStreak: 14, country: 'ru', verified: true },
+    { nickname: 'SkyLorD', elo: 2185, wins: 430, losses: 201, winStreak: 9, country: 'ua', verified: true },
+    { nickname: 'Vortex', elo: 2020, wins: 389, losses: 187, winStreak: 6, country: 'by' },
+    { nickname: 'KABAN', elo: 1930, wins: 350, losses: 176, winStreak: 11, country: 'kz', verified: true },
+    { nickname: 'Mirage', elo: 1815, wins: 312, losses: 160, winStreak: 4, country: 'ru' },
+    { nickname: 'PhoenixFF', elo: 1670, wins: 280, losses: 152, winStreak: 8, country: 'ua' },
+    { nickname: 'Wolfy', elo: 1540, wins: 240, losses: 141, winStreak: 2, country: 'kz' },
+    { nickname: 'Zed', elo: 1420, wins: 211, losses: 130, winStreak: 5, country: 'ru', verified: true },
+    { nickname: 'Smile', elo: 1290, wins: 180, losses: 122, winStreak: 3, country: 'by' },
+    { nickname: 'Grom', elo: 1140, wins: 150, losses: 110, winStreak: 1, country: 'uz' },
+    { nickname: 'Tracer', elo: 1010, wins: 120, losses: 95, winStreak: 6, country: 'ru' },
+    { nickname: 'Kotik', elo: 900, wins: 90, losses: 80, winStreak: 0, country: 'ua' },
     { nickname: 'Rift', elo: 860, wins: 60, losses: 55, winStreak: 2 },
   ]
   const players: Record<string, { id: string }> = {}

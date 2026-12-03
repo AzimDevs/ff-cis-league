@@ -3,11 +3,12 @@ import { db } from '@/lib/db'
 import { createSession, hashPassword } from '@/lib/auth'
 import { getTopRankMap, toPublicUser } from '@/lib/serialize'
 import { validateNickname, validatePassword } from '@/lib/validation'
+import { isValidCountryCode } from '@/lib/countries'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest) {
-  let body: { nickname?: string; password?: string }
+  let body: { nickname?: string; password?: string; country?: string | null }
   try {
     body = await req.json()
   } catch {
@@ -21,6 +22,10 @@ export async function POST(req: NextRequest) {
   if (nickError) return NextResponse.json({ error: nickError }, { status: 400 })
   const passError = validatePassword(password)
   if (passError) return NextResponse.json({ error: passError }, { status: 400 })
+
+  if (body.country !== undefined && !isValidCountryCode(body.country)) {
+    return NextResponse.json({ error: 'Некорректная страна' }, { status: 400 })
+  }
 
   const existing = await db.user.findUnique({ where: { nickname } })
   if (existing) {
@@ -36,6 +41,7 @@ export async function POST(req: NextRequest) {
       wins: 0,
       losses: 0,
       winStreak: 0,
+      country: body.country ? String(body.country).toLowerCase() : null,
     },
   })
 
