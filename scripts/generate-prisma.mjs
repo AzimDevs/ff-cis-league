@@ -24,3 +24,14 @@ const result = spawnSync(
 
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
+
+if (isVercel && process.env.VERCEL_ENV === "production") {
+  const migration = spawnSync(
+    process.execPath,
+    [prismaCli, "migrate", "deploy", "--schema", schema],
+    { cwd: root, stdio: "inherit" },
+  );
+
+  if (migration.error) throw migration.error;
+  if (migration.status !== 0) process.exit(migration.status ?? 1);
+}
