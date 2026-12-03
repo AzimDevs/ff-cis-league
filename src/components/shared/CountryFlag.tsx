@@ -1,4 +1,4 @@
-import { Globe2, UsersRound } from "lucide-react";
+import { CircleHelp, Globe2 } from "lucide-react";
 import {
   AM,
   AZ,
@@ -79,7 +79,7 @@ export function CountryFlag({
   const Flag = country ? FLAG_COMPONENTS[country.code] : undefined;
 
   if (!country || !Flag) {
-    const EmptyIcon = country?.code === "other" ? Globe2 : UsersRound;
+    const EmptyIcon = country?.code === "other" ? Globe2 : CircleHelp;
     return (
       <span
         role="img"

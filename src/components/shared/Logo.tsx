@@ -12,14 +12,10 @@ export function LogoMark({
 }) {
   if (variant === "header") {
     return (
-      <span
-        className={cn(
-          "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] bg-brand p-1.5",
-          className,
-        )}
-      >
-        <BrandGlyph variant="monochrome" className="h-full w-full text-black" />
-      </span>
+      <BrandGlyph
+        variant="monochrome"
+        className={cn("h-9 w-9 shrink-0 text-brand", className)}
+      />
     );
   }
 

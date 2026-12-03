@@ -1,14 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 import "./globals.css";
 import { BrandGlyphSprite } from "@/components/shared/BrandGlyph";
 import { Providers } from "@/components/providers";
 import { getSiteUrl } from "@/lib/site-url";
 
-// Body font (Cyrillic-capable neutral sans).
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin", "cyrillic"],
-  variable: "--font-inter",
+  variable: "--font-manrope",
   display: "swap",
 });
 
@@ -90,7 +89,7 @@ export default function RootLayout({
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
       <body
-        className={`${inter.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
+        className={`${manrope.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
       >
         <BrandGlyphSprite />
         <Providers>{children}</Providers>

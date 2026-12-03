@@ -50,7 +50,7 @@ export function LeaderboardSection() {
   const hasCountryFilter = country !== "all";
 
   return (
-    <div className="space-y-3">
+    <div className="leaderboard-section space-y-3">
       <SectionHeader title="Топ-100 игроков" badge="Рейтинг ЭЛО" />
 
       {/* Панель фильтров: поиск + страны, как на странице рейтингов FACEIT */}
@@ -66,12 +66,12 @@ export function LeaderboardSection() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Найти игрока по нику..."
             aria-label="Поиск игрока по нику"
-            className="h-9 border-border bg-card pl-9 text-sm"
+            className="h-9 border-border bg-background pl-9 text-sm"
           />
         </div>
         <div className="order-1 w-44 sm:order-2">
           <Select value={country} onValueChange={setCountry}>
-            <SelectTrigger aria-label="Фильтр по странам" className="h-9 w-full bg-card text-sm">
+            <SelectTrigger aria-label="Фильтр по странам" className="h-9 w-full bg-background text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -89,9 +89,9 @@ export function LeaderboardSection() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-border bg-card">
+      <div className="overflow-hidden rounded-md border border-border bg-background">
         {/* Column header — FACEIT: Ранг | Игрок | Страна | Уровень навыка | ЭЛО */}
-        <div className="grid h-9 grid-cols-[40px_minmax(0,1fr)_48px] items-center gap-2 border-b border-border bg-accent px-4 sm:grid-cols-[48px_minmax(0,1fr)_80px_110px_56px]">
+        <div className="grid h-9 grid-cols-[40px_minmax(0,1fr)_48px] items-center gap-2 border-b border-border bg-background px-4 sm:grid-cols-[48px_minmax(0,1fr)_80px_110px_56px]">
           <span className="th-label">Ранг</span>
           <span className="th-label">Игрок</span>
           <span className="th-label hidden text-center sm:block">Страна</span>

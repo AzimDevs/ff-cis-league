@@ -41,7 +41,7 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
     <motion.article
       variants={CARD_VARIANTS}
       whileHover={{ y: -2 }}
-      className="relative rounded-md border border-border bg-card p-4 transition-colors hover:border-border-strong hover:bg-accent"
+      className="relative rounded-md border border-border bg-background p-4 transition-colors hover:border-border-strong hover:bg-accent"
     >
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ function GuildCardItem({ guild }: { guild: GuildCard }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="mt-4 flex w-full items-center justify-between rounded-md border border-border bg-accent/50 px-3 py-2.5 font-display text-sm uppercase tracking-wider transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="mt-4 flex w-full items-center justify-between rounded-md border border-border bg-background px-3 py-2.5 font-display text-sm uppercase tracking-wider transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex items-center gap-2">
           <Users aria-hidden="true" className="h-4 w-4 text-white" />

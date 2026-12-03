@@ -138,7 +138,7 @@ function ProfileWidget({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
   }
 
   return (
-    <div className="sidebar-profile mx-3 mb-3 rounded-md border border-border bg-accent/60 p-3">
+    <div className="sidebar-profile mx-3 mb-3 rounded-md border border-border bg-background p-3">
       <button
         onClick={() => onNavigate("profile")}
         className="flex w-full items-center gap-3 rounded text-left transition-opacity hover:opacity-80"

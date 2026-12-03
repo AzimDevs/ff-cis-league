@@ -65,7 +65,7 @@ export function Topbar() {
       </Button>
 
       <div className="site-topbar__mobile-brand lg:hidden">
-        <LogoMark variant="header" className="h-8 w-8 rounded-sm p-1" />
+        <LogoMark variant="header" className="h-8 w-8" />
       </div>
 
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-brand focus:px-3 focus:py-2 focus:font-bold focus:text-black">
