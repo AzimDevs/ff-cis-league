@@ -39,13 +39,14 @@ import {
 } from "@/hooks/use-data";
 import { fileToBannerDataUrl } from "@/lib/avatar-client";
 import { ProfileBanner } from "@/components/shared/ProfileBanner";
+import { CountryFlag } from "@/components/shared/CountryFlag";
 import {
   STREAMER_EFFECTS,
   streamerEffectByKey,
   type StreamerEffectDef,
 } from "@/lib/streamer-effects";
 import { PROFILE_BANNERS } from "@/lib/profile-banners";
-import { COUNTRIES, getCountry } from "@/lib/countries";
+import { COUNTRIES } from "@/lib/countries";
 import { VerifiedBadge } from "@/components/shared/VerifiedBadge";
 import { cn } from "@/lib/utils";
 
@@ -613,14 +614,17 @@ function CountryBlock() {
             <SelectItem value="none">Не указана</SelectItem>
             {COUNTRIES.map((item) => (
               <SelectItem key={item.code} value={item.code}>
-                {item.flag} {item.name}
+                <span className="flex items-center gap-2">
+                  <CountryFlag code={item.code} />
+                  <span>{item.name}</span>
+                </span>
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {country && (
           <p className="text-[11px] text-muted-foreground">
-            Сейчас: {getCountry(country)?.flag} {getCountry(country)?.name}
+            Сейчас: <CountryFlag code={country} withName />
           </p>
         )}
         {!mePlayer.verified && (

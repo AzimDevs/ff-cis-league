@@ -78,7 +78,10 @@ export function LeaderboardSection() {
               <SelectItem value="all">Все страны</SelectItem>
               {COUNTRIES.map((c) => (
                 <SelectItem key={c.code} value={c.code}>
-                  {c.flag} {c.name}
+                  <span className="flex items-center gap-2">
+                    <CountryFlag code={c.code} />
+                    <span>{c.name}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>

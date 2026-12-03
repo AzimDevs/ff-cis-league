@@ -1,48 +1,45 @@
 /**
  * Справочник стран платформы. Фокус — СНГ и соседние регионы (Free Fire CIS),
- * плюс популярные в игре страны. Код — ISO 3166-1 alpha-2 в нижнем регистре,
- * флаг — emoji (на системах без флагов покажется код страны).
+ * плюс популярные в игре страны. Код — ISO 3166-1 alpha-2 в нижнем регистре.
  */
 export interface Country {
   /** ISO-код в нижнем регистре ("ru"). */
   code: string
   /** Русское название для селектов и тултипов. */
   name: string
-  /** Emoji-флаг. */
-  flag: string
 }
 
 export const COUNTRIES: Country[] = [
-  { code: 'ru', name: 'Россия', flag: '🇷🇺' },
-  { code: 'ua', name: 'Украина', flag: '🇺🇦' },
-  { code: 'by', name: 'Беларусь', flag: '🇧🇾' },
-  { code: 'kz', name: 'Казахстан', flag: '🇰🇿' },
-  { code: 'uz', name: 'Узбекистан', flag: '🇺🇿' },
-  { code: 'kg', name: 'Кыргызстан', flag: '🇰🇬' },
-  { code: 'tj', name: 'Таджикистан', flag: '🇹🇯' },
-  { code: 'tm', name: 'Туркменистан', flag: '🇹🇲' },
-  { code: 'az', name: 'Азербайджан', flag: '🇦🇿' },
-  { code: 'am', name: 'Армения', flag: '🇦🇲' },
-  { code: 'ge', name: 'Грузия', flag: '🇬🇪' },
-  { code: 'md', name: 'Молдова', flag: '🇲🇩' },
-  { code: 'id', name: 'Индонезия', flag: '🇮🇩' },
-  { code: 'br', name: 'Бразилия', flag: '🇧🇷' },
-  { code: 'tr', name: 'Турция', flag: '🇹🇷' },
-  { code: 'th', name: 'Таиланд', flag: '🇹🇭' },
-  { code: 'vn', name: 'Вьетнам', flag: '🇻🇳' },
-  { code: 'ph', name: 'Филиппины', flag: '🇵🇭' },
-  { code: 'in', name: 'Индия', flag: '🇮🇳' },
-  { code: 'pk', name: 'Пакистан', flag: '🇵🇰' },
-  { code: 'eg', name: 'Египет', flag: '🇪🇬' },
-  { code: 'ma', name: 'Марокко', flag: '🇲🇦' },
-  { code: 'us', name: 'США', flag: '🇺🇸' },
-  { code: 'ca', name: 'Канада', flag: '🇨🇦' },
-  { code: 'de', name: 'Германия', flag: '🇩🇪' },
-  { code: 'pl', name: 'Польша', flag: '🇵🇱' },
-  { code: 'lv', name: 'Латвия', flag: '🇱🇻' },
-  { code: 'lt', name: 'Литва', flag: '🇱🇹' },
-  { code: 'ee', name: 'Эстония', flag: '🇪🇪' },
-  { code: 'other', name: 'Другая страна', flag: '🌍' },
+  { code: 'ru', name: 'Россия' },
+  { code: 'ua', name: 'Украина' },
+  { code: 'by', name: 'Беларусь' },
+  { code: 'kz', name: 'Казахстан' },
+  { code: 'uz', name: 'Узбекистан' },
+  { code: 'kg', name: 'Кыргызстан' },
+  { code: 'tj', name: 'Таджикистан' },
+  { code: 'tm', name: 'Туркменистан' },
+  { code: 'az', name: 'Азербайджан' },
+  { code: 'am', name: 'Армения' },
+  { code: 'ge', name: 'Грузия' },
+  { code: 'md', name: 'Молдова' },
+  { code: 'id', name: 'Индонезия' },
+  { code: 'br', name: 'Бразилия' },
+  { code: 'tr', name: 'Турция' },
+  { code: 'th', name: 'Таиланд' },
+  { code: 'vn', name: 'Вьетнам' },
+  { code: 'ph', name: 'Филиппины' },
+  { code: 'in', name: 'Индия' },
+  { code: 'pk', name: 'Пакистан' },
+  { code: 'eg', name: 'Египет' },
+  { code: 'ma', name: 'Марокко' },
+  { code: 'us', name: 'США' },
+  { code: 'ca', name: 'Канада' },
+  { code: 'de', name: 'Германия' },
+  { code: 'pl', name: 'Польша' },
+  { code: 'lv', name: 'Латвия' },
+  { code: 'lt', name: 'Литва' },
+  { code: 'ee', name: 'Эстония' },
+  { code: 'other', name: 'Другая страна' },
 ]
 
 const BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]))

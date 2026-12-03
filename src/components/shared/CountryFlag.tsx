@@ -1,10 +1,70 @@
+import { Globe2, UsersRound } from "lucide-react";
+import {
+  AM,
+  AZ,
+  BR,
+  BY,
+  CA,
+  DE,
+  EE,
+  EG,
+  GE,
+  ID,
+  IN,
+  KG,
+  KZ,
+  LT,
+  LV,
+  MA,
+  MD,
+  PH,
+  PK,
+  PL,
+  RU,
+  TH,
+  TJ,
+  TM,
+  TR,
+  UA,
+  US,
+  UZ,
+  VN,
+} from "country-flag-icons/react/3x2";
 import { cn } from "@/lib/utils";
 import { getCountry } from "@/lib/countries";
 
-/**
- * Флаг страны игрока: emoji с тултипом-названием.
- * Если страна не указана — нейтральный «без флага» знак (как в FACEIT-топе).
- */
+const FLAG_COMPONENTS: Partial<Record<string, typeof RU>> = {
+  ru: RU,
+  ua: UA,
+  by: BY,
+  kz: KZ,
+  uz: UZ,
+  kg: KG,
+  tj: TJ,
+  tm: TM,
+  az: AZ,
+  am: AM,
+  ge: GE,
+  md: MD,
+  id: ID,
+  br: BR,
+  tr: TR,
+  th: TH,
+  vn: VN,
+  ph: PH,
+  in: IN,
+  pk: PK,
+  eg: EG,
+  ma: MA,
+  us: US,
+  ca: CA,
+  de: DE,
+  pl: PL,
+  lv: LV,
+  lt: LT,
+  ee: EE,
+};
+
 export function CountryFlag({
   code,
   withName = false,
@@ -16,17 +76,24 @@ export function CountryFlag({
   className?: string;
 }) {
   const country = getCountry(code);
-  if (!country) {
+  const Flag = country ? FLAG_COMPONENTS[country.code] : undefined;
+
+  if (!country || !Flag) {
+    const EmptyIcon = country?.code === "other" ? Globe2 : UsersRound;
     return (
       <span
-        aria-label="Страна не указана"
-        title="Страна не указана"
+        role="img"
+        aria-label={country ? `Страна: ${country.name}` : "Страна не указана"}
+        title={country?.name ?? "Страна не указана"}
         className={cn(
-          "inline-flex shrink-0 select-none items-center justify-center text-[13px] leading-none",
+          "inline-flex shrink-0 select-none items-center gap-1.5 text-[13px] leading-none",
           className
         )}
       >
-        🌐
+        <EmptyIcon aria-hidden="true" className="h-3.5 w-3.5 text-secondary" />
+        {withName && country && (
+          <span className="text-[12px] text-secondary">{country.name}</span>
+        )}
       </span>
     );
   }
@@ -35,11 +102,11 @@ export function CountryFlag({
       aria-label={`Страна: ${country.name}`}
       title={country.name}
       className={cn(
-        "inline-flex shrink-0 select-none items-center gap-1.5 text-[13px] leading-none",
+        "inline-flex shrink-0 select-none items-center gap-1.5 leading-none",
         className
       )}
     >
-      <span className="text-[15px] leading-none">{country.flag}</span>
+      <Flag aria-hidden="true" focusable="false" className="h-[11px] w-4 rounded-[2px]" />
       {withName && (
         <span className="text-[12px] text-secondary">{country.name}</span>
       )}

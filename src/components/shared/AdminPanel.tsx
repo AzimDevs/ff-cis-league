@@ -83,6 +83,7 @@ import { fileToBannerDataUrl } from "@/lib/avatar-client";
 import { CONTACT_LABELS } from "@/lib/defaults";
 import { isPlayerPlatform, PLATFORMS, platformLabel, type PlayerPlatform } from "@/lib/platform";
 import { COUNTRIES } from "@/lib/countries";
+import { CountryFlag } from "@/components/shared/CountryFlag";
 import { Switch } from "@/components/ui/switch";
 import type {
   AdminStreamerRow,
@@ -449,7 +450,10 @@ function CreateUserDialog({
                     <SelectItem value="none">Не указана</SelectItem>
                     {COUNTRIES.map((item) => (
                       <SelectItem key={item.code} value={item.code}>
-                        {item.flag} {item.name}
+                        <span className="flex items-center gap-2">
+                          <CountryFlag code={item.code} />
+                          <span>{item.name}</span>
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>

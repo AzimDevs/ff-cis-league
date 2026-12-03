@@ -13,6 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/shared/Logo";
+import { CountryFlag } from "@/components/shared/CountryFlag";
 import {
   Select,
   SelectContent,
@@ -304,7 +305,10 @@ export function AuthModal() {
                     <SelectItem value="none">Не указана (можно выбрать позже)</SelectItem>
                     {COUNTRIES.map((item) => (
                       <SelectItem key={item.code} value={item.code}>
-                        {item.flag} {item.name}
+                        <span className="flex items-center gap-2">
+                          <CountryFlag code={item.code} />
+                          <span>{item.name}</span>
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>
