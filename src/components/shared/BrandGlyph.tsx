@@ -22,7 +22,7 @@ export function BrandGlyphSprite() {
     >
       <defs>
         <g id="ffcl-mark">
-          <path d={MARK_DARK} fill="var(--brand, #FF5500)" fillRule="evenodd" />
+          <path d={MARK_DARK} fill="var(--brand, #FC0303)" fillRule="evenodd" />
           <path d={MARK_LIGHT} fill="#ffffff" fillRule="evenodd" />
         </g>
         <g id="ffcl-mark-monochrome">

@@ -1,4 +1,8 @@
-import { WIDGET_DEFAULT_BG_OPACITY, WIDGET_DEFAULT_LAYOUT } from "@/lib/widget-layout";
+import {
+  WIDGET_DEFAULT_ACCENT,
+  WIDGET_DEFAULT_BG_OPACITY,
+  WIDGET_DEFAULT_LAYOUT,
+} from "@/lib/widget-layout";
 
 const WIDGET_CSS = `
   :root {
@@ -6,9 +10,9 @@ const WIDGET_CSS = `
     --bg-surface-1: #14181D;
     --bg-surface-2: #1A1F26;
     --bg-surface-3: #222831;
-    --accent: #FF5500;
-    --accent-soft: rgba(255,85,0,.14);
-    --accent-mid: rgba(255,85,0,.45);
+    --accent: ${WIDGET_DEFAULT_ACCENT};
+    --accent-soft: rgba(252,3,3,.14);
+    --accent-mid: rgba(252,3,3,.45);
     --cardbg: rgba(20,24,29,0.82);
     --line: rgba(255,255,255,.08);
     --muted: #9AA3B0;
@@ -16,10 +20,10 @@ const WIDGET_CSS = `
     --text-on-accent: #0E1113;
     --status-live: #22C55E;
     --status-warn: #F59E0B;
-    --status-danger: #EF4444;
+    --status-danger: #FC0303;
     --anim-dur: 220ms;
     --pop-dur: 180ms;
-    --font-display: Oswald, 'Arial Narrow', sans-serif;
+    --font-display: 'Russo One', sans-serif;
     --widget-radius: 8px;
     --player-widget-radius: var(--widget-radius);
     --guild-widget-radius: var(--widget-radius);
@@ -32,7 +36,7 @@ const WIDGET_CSS = `
   html { font-size: 16px; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
   body {
-    font-family: Oswald, 'Arial Narrow', sans-serif;
+    font-family: 'Roboto Condensed', 'Arial Narrow', sans-serif;
     color: var(--bright);
     user-select: none; -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
@@ -59,11 +63,11 @@ const WIDGET_CSS = `
   .wg {
     position: absolute; z-index: 1;
     font-size: calc(16px * var(--ws, 1));
-    border: 1px solid rgba(255,255,255,.14);
+    border: 2px solid var(--side-accent, var(--accent));
     border-radius: var(--widget-radius, 8px);
     overflow: hidden;
     background: transparent;
-    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+    box-shadow: 0 8px 24px rgba(0,0,0,.58), 0 0 18px var(--side-soft, var(--accent-soft));
   }
   #wg-playerA, #wg-playerB { --widget-radius: var(--player-widget-radius, 8px); }
   #wg-guildA, #wg-guildB { --widget-radius: var(--guild-widget-radius, 8px); }
@@ -183,7 +187,7 @@ const WIDGET_CSS = `
   .gstats {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: end; gap: .4em; min-width: 0;
-    padding-top: .3em; border-top: 1px solid rgba(255,255,255,.16);
+    padding-top: .3em;
   }
   .gmetric { display: flex; flex-direction: column; gap: .08em; min-width: 0; }
   .gmetric-label {
@@ -333,7 +337,6 @@ const WIDGET_CSS = `
   .pgrid {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .55em .75em; min-width: 0; margin-top: .52em; padding-top: .46em;
-    border-top: 1px solid var(--line);
   }
   .pstat {
     display: flex; align-items: baseline; justify-content: space-between;
@@ -358,7 +361,7 @@ const WIDGET_CSS = `
     border-radius: 2px; background: rgba(34,197,94,.22); color: var(--status-live);
     font-size: .86em; font-style: normal; font-weight: 700;
   }
-  .pform i.loss { background: rgba(239,68,68,.22); color: var(--status-danger); }
+  .pform i.loss { background: rgba(252,3,3,.22); color: var(--status-danger); }
   .pright { min-width: 2.8em; display: flex; flex-direction: column; align-items: center; gap: .1em; }
   .elo {
     text-align: center; padding: .1em .24em .12em; border: 1px solid var(--accent-mid);
@@ -597,7 +600,7 @@ export function widgetHtml(bootJson: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FFCL Виджет зарубы</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;600;700&family=Russo+One&display=swap" rel="stylesheet">
 <style>${WIDGET_CSS}</style>
 </head>
 <body>
@@ -778,7 +781,7 @@ export function widgetHtml(bootJson: string): string {
         el.style.setProperty("--glow-speed", clamp(it.glowSpeed ?? 2.8, .5, 12) + "s");
         el.style.setProperty("--rgb-speed", clamp(it.rgbSpeed ?? 7, 1, 20) + "s");
         /* per-card accent override ('' = inherit the global accent) */
-        var acc = it.accent && /^#[0-9A-Fa-f]{6}$/i.test(it.accent) ? it.accent : "";
+        var acc = normalizeAccent(it.accent, "");
         if (acc) {
           el.style.setProperty("--accent", acc);
           el.style.setProperty("--accent-soft", hexA(acc, 0.14));
@@ -934,7 +937,7 @@ export function widgetHtml(bootJson: string): string {
   var SILHOUETTE =
     '<svg viewBox="0 0 100 100" style="width:100%;height:100%"><circle cx="50" cy="50" r="50" fill="#2A2E34"/><circle cx="50" cy="37" r="16" fill="#5E656F"/><path d="M23 100v-11c0-15 12.1-27 27-27s27 12 27 27v11H23z" fill="#5E656F"/></svg>';
 
-  var curAccent = "#FF5500";
+  var curAccent = "${WIDGET_DEFAULT_ACCENT}";
   var curBg = "#000000";   // global card background color ("transparent" for chroma)
   var curScale = 1.25;     // global zoom multiplier (DB scale or ?scale= override)
   var SIDE_PALETTE = {
@@ -966,16 +969,21 @@ export function widgetHtml(bootJson: string): string {
     return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
   }
 
+  function normalizeAccent(value, fallback) {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(value || "")) return fallback;
+    return value.toUpperCase() === "#FF5500" ? "${WIDGET_DEFAULT_ACCENT}" : value;
+  }
+
   /* Accent of a specific card: per-card override or the global accent. */
   function widgetAccent(k) {
     var a = layoutItem(k).accent;
-    return a && /^#[0-9A-Fa-f]{6}$/i.test(a) ? a : curAccent;
+    return normalizeAccent(a, curAccent);
   }
 
   var lastBg = null;
   function applyStyle(w) {
     if (!w) return;
-    var acc = /^#[0-9A-Fa-f]{6}$/.test(w.accent) ? w.accent : "#FF5500";
+    var acc = normalizeAccent(w.accent, "${WIDGET_DEFAULT_ACCENT}");
     curAccent = acc;
     var root = document.documentElement.style;
     root.setProperty("--accent", acc);

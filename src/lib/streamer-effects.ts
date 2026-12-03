@@ -32,7 +32,7 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
   {
     key: "fire",
     label: "Пламя",
-    description: "Оранжевая рамка и акцент на карточке.",
+    description: "Красная рамка и акцент на карточке.",
     icon: FaFire,
     color: "var(--accent-primary)",
   },
@@ -45,8 +45,8 @@ export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
   },
   {
     key: "neon",
-    label: "Оранжевый акцент",
-    description: "Контрастная оранжевая рамка и маркер.",
+    label: "Красный акцент",
+    description: "Контрастная красная рамка и маркер.",
     icon: FaMagic,
     color: "var(--accent-primary)",
   },

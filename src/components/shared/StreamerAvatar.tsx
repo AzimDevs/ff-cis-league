@@ -41,7 +41,7 @@ export function StreamerAvatar({
   }
 
   const ring = isLive
-    ? "border-2 border-loss shadow-[0_0_0_2px_rgba(239,68,68,0.25)]"
+    ? "border-2 border-loss shadow-[0_0_0_2px_rgba(252,3,3,0.25)]"
     : "border border-white/10";
 
   return (

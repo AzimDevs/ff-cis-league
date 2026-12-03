@@ -1856,10 +1856,10 @@ function WidgetPanel({ userId }: { userId: string | null }) {
     >
       <div className="space-y-4 p-4">
         {/* Стабильная ссылка — главная фишка */}
-        <div className="rounded-md border border-[#FF5500]/35 bg-[#FF5500]/5 px-3 py-2.5">
+        <div className="rounded-md border border-[#FC0303]/35 bg-[#FC0303]/5 px-3 py-2.5">
           <div className="flex items-center gap-2">
-            <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FF5500]" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF5500]">
+            <Link2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FC0303]" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FC0303]">
               Одна ссылка на все зарубы
             </span>
           </div>
@@ -2086,7 +2086,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">
             <input
               type="checkbox"
-              className="h-3.5 w-3.5 accent-[#FF5500]"
+              className="h-3.5 w-3.5 accent-[#FC0303]"
               checked={cfg.animGlobal}
               onChange={(e) => setGlobal({ animGlobal: e.target.checked })}
             />
@@ -2095,7 +2095,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">
             <input
               type="checkbox"
-              className="h-3.5 w-3.5 accent-[#FF5500]"
+              className="h-3.5 w-3.5 accent-[#FC0303]"
               checked={cfg.animPopScore}
               onChange={(e) => setGlobal({ animPopScore: e.target.checked })}
             />
@@ -2218,7 +2218,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
                     <input
                       type="checkbox"
-                      className="h-3.5 w-3.5 accent-[#FF5500]"
+                      className="h-3.5 w-3.5 accent-[#FC0303]"
                       checked={it.on}
                       onChange={(e) => setItem(key, { on: e.target.checked }, true)}
                     />
@@ -2284,7 +2284,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                       <input
                         id={`${key}-accent`}
                         type="checkbox"
-                        className="h-3.5 w-3.5 accent-[#FF5500]"
+                        className="h-3.5 w-3.5 accent-[#FC0303]"
                         checked={!!it.accent}
                         onChange={(e) =>
                           setItem(key, { accent: e.target.checked ? it.accent || accent : "" }, true)
@@ -2349,7 +2349,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                           <label key={f} className="flex cursor-pointer items-center gap-1 text-[11px]">
                             <input
                               type="checkbox"
-                              className="h-3 w-3 accent-[#FF5500]"
+                              className="h-3 w-3 accent-[#FC0303]"
                               checked={checked}
                               onChange={(e) => {
                                 const fields: WidgetPlayerFields = {

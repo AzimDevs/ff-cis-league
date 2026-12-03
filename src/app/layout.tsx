@@ -1,14 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Oswald } from "next/font/google";
+import { Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { BrandGlyphSprite } from "@/components/shared/BrandGlyph";
 import { Providers } from "@/components/providers";
 import { getSiteUrl } from "@/lib/site-url";
 
-const oswald = Oswald({
-  weight: ["400", "500", "600", "700"],
+const geist = Geist({
   subsets: ["latin", "cyrillic"],
-  variable: "--font-oswald",
+  variable: "--font-geist",
   display: "swap",
 });
 
@@ -90,7 +89,7 @@ export default function RootLayout({
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
       <body
-        className={`${oswald.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
+        className={`${geist.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
       >
         <BrandGlyphSprite />
         <Providers>{children}</Providers>

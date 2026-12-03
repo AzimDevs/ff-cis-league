@@ -14,7 +14,7 @@ export type WidgetLayoutKey = (typeof WIDGET_LAYOUT_KEYS)[number];
 export type WidgetCardKey = Exclude<WidgetLayoutKey, "anim">;
 
 export const WIDGET_DEFAULT_BG_OPACITY = 0.82;
-export const WIDGET_DEFAULT_ACCENT = "#FF5500";
+export const WIDGET_DEFAULT_ACCENT = "#FC0303";
 
 const DEFAULT_PLAYER_FIELDS: WidgetPlayerFields = {
   wr: true,
@@ -37,7 +37,7 @@ const DEFAULT_ITEM: Omit<WidgetLayoutItem, "x" | "y" | "w" | "h"> = {
   bgOpacity: WIDGET_DEFAULT_BG_OPACITY,
   accent: "",
   skin: "arena",
-  borderWidth: 1,
+  borderWidth: 2,
   borderRadius: 8,
   glowIntensity: 0,
   glowSpeed: 2.8,
