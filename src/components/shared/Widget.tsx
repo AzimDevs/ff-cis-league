@@ -10,12 +10,10 @@ export interface WidgetProps {
   bodyClassName?: string;
   /** Accessible label override (defaults to title) */
   ariaLabel?: string;
+  /** Accent colour key for the top-edge highlight */
+  accent?: "default" | "live" | "gold" | "brand";
 }
 
-/**
- * Flat data widget: bordered card with a system-panel header.
- * Used across the dashboard bento grid.
- */
 export function Widget({
   title,
   action,
@@ -23,13 +21,29 @@ export function Widget({
   className,
   bodyClassName,
   ariaLabel,
+  accent = "default",
 }: WidgetProps) {
+  const accentBar: Record<string, string> = {
+    default: "bg-border-strong",
+    live: "bg-status-live",
+    gold: "bg-status-warn",
+    brand: "bg-brand",
+  };
+
   return (
     <section
       aria-label={ariaLabel ?? title}
-      className={cn("flex flex-col overflow-hidden rounded-md border border-border bg-card", className)}
+      className={cn(
+        "widget-panel flex flex-col overflow-hidden rounded-lg border border-border bg-card",
+        className,
+      )}
     >
-      <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-1.5">
+      {/* top accent edge */}
+      <span
+        aria-hidden="true"
+        className={cn("widget-panel__edge", accentBar[accent])}
+      />
+      <header className="widget-panel__header flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-2">
         <h2 className="section-title">{title}</h2>
         {action}
       </header>

@@ -42,19 +42,30 @@ const NAV_ICONS: Record<SectionId, LucideIcon> = {
   contacts: Mail,
 };
 
-function NavList({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
+function NavList({
+  onNavigate,
+  mobile = false,
+}: {
+  onNavigate: (s: SectionId) => void;
+  mobile?: boolean;
+}) {
   const section = useUiStore((s) => s.section);
   const { data: user } = useMe();
 
   const items: SectionId[] = [...SIDEBAR_MAIN_ITEMS, "contacts"];
+  const mobilePrimaryItems: SectionId[] = ["home", "leaderboard", "news", "streamers"];
+  const visibleItems = mobile
+    ? items.filter((item) => !mobilePrimaryItems.includes(item))
+    : items;
   // Zaruba control room is for streamers and admins only.
   if (user?.role === "ADMIN" || user?.role === "STREAMER") {
-    items.splice(2, 0, "zarubaAdmin");
+    visibleItems.splice(2, 0, "zarubaAdmin");
   }
 
   return (
-    <nav aria-label="Основная навигация" className="flex flex-col gap-0.5 px-3 py-3">
-      {items.map((item) => {
+    <nav aria-label="Основная навигация" className="site-sidebar__nav flex flex-col gap-1 px-3 py-4">
+      <span className="sidebar-nav__label">РАЗДЕЛЫ ПЛАТФОРМЫ</span>
+      {visibleItems.map((item) => {
         const Icon = NAV_ICONS[item];
         const active = section === item;
         return (
@@ -63,21 +74,21 @@ function NavList({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
             onClick={() => onNavigate(item)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group relative flex h-10 items-center gap-3 rounded-md px-3 text-[13px] font-semibold uppercase tracking-wide transition-colors",
+              "site-nav-link group relative flex h-10 items-center gap-3 rounded-md px-3 text-[13px] font-semibold tracking-[0.01em] transition-colors",
               active
-                ? "bg-brand/10 text-brand"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                ? "site-nav-link--active"
+                : "text-muted-foreground"
             )}
           >
             {active && (
               <span
                 aria-hidden="true"
-                className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-brand"
+                className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-sm bg-brand"
               />
             )}
             <Icon
               aria-hidden="true"
-              className={cn("h-4 w-4 shrink-0", active ? "text-brand" : "text-white")}
+              className={cn("h-[18px] w-[18px] shrink-0", active ? "text-brand" : "text-muted-foreground")}
             />
             {SECTION_LABELS[item]}
           </button>
@@ -91,12 +102,16 @@ function NavList({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
 
 function AdminButton() {
   const openAdmin = useUiStore((s) => s.openAdmin);
+  const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   return (
     <button
-      onClick={openAdmin}
-      className="flex h-10 w-full items-center gap-3 rounded-md px-3 text-[13px] font-semibold uppercase tracking-wide text-[#FFDD00] transition-colors hover:bg-accent"
+      onClick={() => {
+        setSidebarOpen(false);
+        openAdmin();
+      }}
+      className="site-nav-link site-nav-link--admin flex h-10 w-full items-center gap-3 rounded-md px-3 text-[13px] font-semibold tracking-wide text-status-warn transition-colors hover:bg-accent"
     >
-      <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-[#FFDD00]" />
+      <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-status-warn" />
       Админ-панель
     </button>
   );
@@ -128,7 +143,7 @@ function ProfileWidget({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
   }
 
   return (
-    <div className="mx-3 mb-3 rounded-md border border-border bg-accent/60 p-3">
+    <div className="sidebar-profile mx-3 mb-3 rounded-md border border-border bg-accent/60 p-3">
       <button
         onClick={() => onNavigate("profile")}
         className="flex w-full items-center gap-3 rounded text-left transition-opacity hover:opacity-80"
@@ -169,10 +184,16 @@ function ProfileWidget({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
+function SidebarContent({
+  onNavigate,
+  mobile = false,
+}: {
+  onNavigate: (s: SectionId) => void;
+  mobile?: boolean;
+}) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center border-b border-border px-4">
+      <div className="site-sidebar__brand flex h-14 shrink-0 items-center border-b border-border px-4">
         <button
           onClick={() => onNavigate("home")}
           className="transition-opacity hover:opacity-85"
@@ -183,7 +204,7 @@ function SidebarContent({ onNavigate }: { onNavigate: (s: SectionId) => void }) 
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <NavList onNavigate={onNavigate} />
+        <NavList onNavigate={onNavigate} mobile={mobile} />
       </div>
 
       <div className="shrink-0 border-t border-border">
@@ -208,7 +229,7 @@ export function Sidebar() {
       {/* Desktop: fixed rail */}
       <aside
         aria-label="Боковая панель"
-        className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r border-border bg-card lg:flex lg:flex-col"
+        className="site-sidebar fixed inset-y-0 left-0 z-40 hidden w-[232px] border-r border-border bg-card lg:flex lg:flex-col"
       >
         <SidebarContent onNavigate={go} />
       </aside>
@@ -233,21 +254,60 @@ export function Sidebar() {
               animate={{ x: 0 }}
               exit={{ x: -260 }}
               transition={{ duration: 0.25, ease: "easeOut" }}
-              className="fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-border bg-card lg:hidden"
+              className="site-sidebar__drawer fixed inset-y-0 left-0 z-50 flex w-[min(84vw,320px)] flex-col border-r border-border bg-card lg:hidden"
               aria-label="Мобильная навигация"
             >
               <button
                 onClick={() => setSidebarOpen(false)}
-                className="absolute right-2 top-3 flex h-8 w-8 items-center justify-center rounded-md text-white transition-colors hover:bg-accent hover:text-white"
+                className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-md text-white transition-colors hover:bg-accent hover:text-white"
                 aria-label="Закрыть меню"
               >
                 <X className="h-4 w-4" />
               </button>
-              <SidebarContent onNavigate={go} />
+              <SidebarContent onNavigate={go} mobile />
             </motion.aside>
           </>
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+const MOBILE_NAV_ITEMS: Array<{ id: SectionId; label: string }> = [
+  { id: "home", label: "Дашборд" },
+  { id: "leaderboard", label: "Топ-100" },
+  { id: "news", label: "Новости" },
+  { id: "streamers", label: "Стримеры" },
+];
+
+export function MobileBottomNav() {
+  const section = useUiStore((s) => s.section);
+  const setSection = useUiStore((s) => s.setSection);
+
+  return (
+    <nav
+      aria-label="Основные разделы"
+      className="site-mobile-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      {MOBILE_NAV_ITEMS.map(({ id, label }) => {
+        const Icon = NAV_ICONS[id];
+        const active = section === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSection(id)}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[9px] font-bold uppercase tracking-wide transition-colors",
+              active ? "text-brand" : "text-muted-foreground",
+            )}
+          >
+            <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">{label}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }

@@ -159,26 +159,16 @@ export function IntroOverlay() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.45 }}
-          className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-black"
+          className="intro-overlay fixed inset-0 z-[100] flex flex-col overflow-hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Знакомство с FF CIS LEAGUE"
         >
-          {/* Едва заметная HUD-сетка */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-[0.05]"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, #F0F2F5 1px, transparent 1px), linear-gradient(to bottom, #F0F2F5 1px, transparent 1px)",
-              backgroundSize: "72px 72px",
-            }}
-          />
           {/* Уголки — вещательный HUD */}
-          <span aria-hidden="true" className="pointer-events-none absolute left-5 top-5 h-4 w-4 border-l border-t border-white/25" />
-          <span aria-hidden="true" className="pointer-events-none absolute right-5 top-5 h-4 w-4 border-r border-t border-white/25" />
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 h-4 w-4 border-b border-l border-white/25" />
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 h-4 w-4 border-b border-r border-white/25" />
+          <span aria-hidden="true" className="pointer-events-none absolute left-5 top-5 h-4 w-4 border-l border-t border-brand/40" />
+          <span aria-hidden="true" className="pointer-events-none absolute right-5 top-5 h-4 w-4 border-r border-t border-brand/40" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 h-4 w-4 border-b border-l border-brand/40" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 h-4 w-4 border-b border-r border-brand/40" />
 
           {/* Пропустить */}
           <button
@@ -241,7 +231,7 @@ export function IntroOverlay() {
                   игроков
                 </div>
               </div>
-              <span aria-hidden="true" className="h-14 w-px bg-white/15 sm:h-20" />
+              <span aria-hidden="true"               className="h-14 w-px bg-brand/25 sm:h-20" />
               <div>
                 <div className="font-display text-5xl font-bold leading-none tracking-tight sm:text-7xl md:text-8xl">
                   <CountUp value={stats?.matches ?? 0} active={scene === 2} />
@@ -267,7 +257,7 @@ export function IntroOverlay() {
             <motion.div variants={ctaLogo} className="relative">
               <span
                 aria-hidden="true"
-                className="absolute -inset-3 rounded-2xl border border-white/20"
+                className="absolute -inset-3 rounded-lg border border-brand/30"
               />
               <LogoMark className="h-20 w-20 rounded-xl sm:h-24 sm:w-24" />
             </motion.div>
@@ -285,7 +275,7 @@ export function IntroOverlay() {
                   finish();
                   openAuth("register");
                 }}
-                className="h-12 w-full bg-white font-display text-base font-bold uppercase tracking-wider text-black hover:bg-brand hover:text-black"
+                className="h-12 w-full bg-brand font-display text-base font-bold uppercase tracking-wider text-primary-foreground hover:bg-brand-strong"
               >
                 Начать
               </Button>
@@ -321,7 +311,7 @@ export function IntroOverlay() {
                 className={cn(
                   "h-1.5 rounded-full transition-all duration-300",
                   i === scene
-                    ? "w-6 bg-white"
+                    ? "w-6 bg-brand"
                     : i < scene
                       ? "w-1.5 bg-white/60"
                       : "w-1.5 border border-white/30"

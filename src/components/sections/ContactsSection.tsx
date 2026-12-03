@@ -69,7 +69,7 @@ export function ContactsSection() {
   return (
     <section
       aria-label="Контакты"
-      className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-10"
+      className="space-y-5"
     >
       <SectionHeader
         title="Контакты"

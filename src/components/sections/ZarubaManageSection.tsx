@@ -213,7 +213,7 @@ function DominatingOverlay({
         animate={{ scale: 1, rotate: 0, opacity: 1, filter: "blur(0px)" }}
         transition={{ duration: 0.55, ease: [0.16, 1.2, 0.3, 1] }}
       >
-        <span className="bg-gradient-to-b from-[#FFF3B0] via-[#FFD700] to-[#FF8A00] bg-clip-text font-display text-6xl font-black tracking-tight text-transparent drop-shadow-[0_0_34px_rgba(255,215,0,0.45)] sm:text-7xl md:text-8xl">
+        <span className="font-display text-6xl font-bold tracking-tight text-brand sm:text-7xl md:text-8xl">
           ПОБЕДА!
         </span>
       </motion.div>
@@ -2245,7 +2245,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                       "h-7 w-7 rounded border transition-transform hover:scale-110",
                       bg === c ? "border-white" : "border-border",
                       c === "transparent" &&
-                        "bg-[linear-gradient(45deg,#222_25%,transparent_25%,transparent_75%,#222_75%),linear-gradient(45deg,#222_25%,transparent_25%,transparent_75%,#222_75%)] bg-[length:8px_8px] bg-[position:0_0,4px_4px]",
+                        "bg-surface-2",
                     )}
                     style={c === "transparent" ? undefined : { backgroundColor: c }}
                   />

@@ -14,17 +14,17 @@ const ACCENTS: Record<string, string> = {
   brand: "text-brand",
   green: "text-win",
   red: "text-loss",
-  gold: "text-[#FFDD00]",
+  gold: "text-status-warn",
 };
 
 /**
- * Compact flat stat tile used across player/guild cards.
+ * Compact stat tile used across player and guild cards.
  */
 export function StatTile({ label, value, accent, className, valueClassName }: StatTileProps) {
   return (
     <div
       className={cn(
-        "rounded border border-border bg-accent/50 px-3 py-2 transition-colors hover:border-border-strong hover:bg-accent",
+        "stat-tile rounded-lg border border-border bg-accent/50 px-3 py-2 transition-colors hover:border-border-strong hover:bg-accent",
         className
       )}
     >

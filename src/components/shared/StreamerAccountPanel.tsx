@@ -22,7 +22,7 @@ export function StreamerAccountPanel({ userId }: { userId: string }) {
     : streamer.youtubeUrl;
 
   return (
-    <article className="mt-3 rounded-md border border-[#C988F5]/25 bg-[#C988F5]/[0.04] p-3">
+    <article className="mt-3 rounded-md border border-youtube/25 bg-youtube/[0.04] p-3">
       <div className="flex min-w-0 items-center gap-3">
         <StreamerAvatar
           nickname={streamer.displayName}
@@ -32,8 +32,8 @@ export function StreamerAccountPanel({ userId }: { userId: string }) {
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Youtube className="h-3.5 w-3.5 shrink-0 text-[#D8A7FF]" aria-hidden="true" />
-            <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[#D8A7FF]">
+            <Youtube className="h-3.5 w-3.5 shrink-0 text-youtube" aria-hidden="true" />
+            <span className="font-display text-[10px] font-bold uppercase tracking-wider text-youtube">
               YouTube стримера
             </span>
             <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
@@ -54,7 +54,7 @@ export function StreamerAccountPanel({ userId }: { userId: string }) {
           rel="noopener noreferrer"
           aria-label={`Открыть YouTube-канал ${streamer.displayName}`}
           title="Открыть YouTube-канал"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-[#D8A7FF]/50 hover:text-[#D8A7FF]"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-youtube/50 hover:text-youtube"
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
@@ -69,7 +69,7 @@ export function StreamerAccountPanel({ userId }: { userId: string }) {
         >
           <Radio
             aria-hidden="true"
-            className={`h-3.5 w-3.5 shrink-0 ${streamer.isLive ? "text-loss" : "text-muted-foreground"}`}
+            className={`h-3.5 w-3.5 shrink-0 ${streamer.isLive ? "text-status-live" : "text-muted-foreground"}`}
           />
           <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
             {streamer.isLive ? "В эфире" : "Последний стрим"}

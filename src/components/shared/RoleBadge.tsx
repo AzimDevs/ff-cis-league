@@ -9,7 +9,7 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1 rounded border border-[#FFDD00]/40 bg-[#FFDD00]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]",
+          "inline-flex items-center gap-1 rounded border border-status-warn/40 bg-status-warn/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-status-warn",
           className
         )}
       >
@@ -22,7 +22,7 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
     return (
       <span
         className={cn(
-          "role-badge-streamer inline-flex items-center gap-1 rounded border border-[#FF0033]/45 bg-[#111214] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white",
+          "role-badge-streamer inline-flex items-center gap-1 rounded border border-youtube/45 bg-surface-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white",
           className
         )}
       >
@@ -31,7 +31,7 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
           viewBox="0 0 24 18"
           className="h-3 w-4 shrink-0"
         >
-          <rect x="1" y="1" width="22" height="16" rx="4" fill="#FF0033" />
+          <rect x="1" y="1" width="22" height="16" rx="4" fill="var(--brand-youtube)" />
           <path d="M10 5.5v7l6-3.5-6-3.5Z" fill="white" />
         </svg>
         Стример

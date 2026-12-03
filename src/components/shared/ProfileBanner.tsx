@@ -9,11 +9,7 @@ export function ProfileBanner({
 }) {
   return (
     <div
-      className={`${asBackground ? "relative w-full" : "relative border-b border-border"} isolate overflow-hidden bg-[#090B0E] ${className}`}
-      style={{
-        background:
-          "radial-gradient(ellipse at center, #1a1d22 0%, #090b0e 74%)",
-      }}
+      className={`${asBackground ? "relative w-full" : "relative border-b border-border"} isolate overflow-hidden bg-surface-1 ${className}`}
     >
       <img
         src={src}
@@ -28,7 +24,7 @@ export function ProfileBanner({
       {asBackground && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-black/80 via-black/15 to-black/65"
+          className="pointer-events-none absolute inset-0 z-20 bg-black/50"
         />
       )}
     </div>

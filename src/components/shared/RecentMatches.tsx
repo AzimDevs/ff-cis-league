@@ -35,7 +35,7 @@ function MatchRow({ match, index }: { match: MatchCard; index: number }) {
       </span>
 
       <div className="flex min-w-0 flex-1 items-center justify-end gap-2.5">
-        <span className="shrink-0 rounded border border-white/10 bg-white/5 px-2 py-0.5 font-display text-sm font-bold text-muted-foreground">
+        <span className="shrink-0 rounded border border-border bg-surface-2 px-2 py-0.5 font-display text-sm font-bold text-muted-foreground">
           {match.loserScore}
         </span>
         <span className="min-w-0 truncate font-display text-sm font-bold uppercase tracking-wide text-muted-foreground">
@@ -45,7 +45,7 @@ function MatchRow({ match, index }: { match: MatchCard; index: number }) {
       </div>
 
       <div className="hidden shrink-0 flex-col items-end gap-0.5 sm:flex">
-        <span className="font-display text-sm font-bold text-emerald-400">
+        <span className="font-display text-sm font-bold text-status-live">
           +{match.eloDelta} ЭЛО
         </span>
         <TimeAgo iso={match.createdAt} />
@@ -60,14 +60,14 @@ export function RecentMatches({ limit = 8 }: { limit?: number }) {
 
   return (
     <section
-      aria-label="Последние зарубы"
+      aria-label="Последние матчи"
       className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-10"
     >
       <div className="mb-6 flex items-center gap-3">
         <span aria-hidden="true" className="h-9 w-1.5 rounded-full bg-faceit" />
         <div>
           <h2 className="font-display text-2xl font-bold uppercase tracking-wide md:text-3xl">
-            Последние зарубы
+            Последние матчи
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Результаты заруб: победитель забирает ЭЛО, у проигравшего серия обнуляется.

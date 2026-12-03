@@ -30,10 +30,43 @@ import {
 } from "@/hooks/use-data";
 import { fileToBannerDataUrl } from "@/lib/avatar-client";
 import { ProfileBanner } from "@/components/shared/ProfileBanner";
-import { STREAMER_EFFECTS, streamerEffectByKey } from "@/lib/streamer-effects";
+import {
+  STREAMER_EFFECTS,
+  streamerEffectByKey,
+  type StreamerEffectDef,
+} from "@/lib/streamer-effects";
 import { PROFILE_BANNERS } from "@/lib/profile-banners";
 import { cn } from "@/lib/utils";
-import { StreamerParticles } from "@/components/shared/StreamerParticles";
+
+function EffectPreview({ effect }: { effect: StreamerEffectDef | null }) {
+  const EffectIcon = effect?.icon;
+
+  return (
+    <span
+      className={cn(
+        "streamer-effect-preview",
+        `streamer-card--${effect?.key ?? "arena"}`,
+      )}
+      aria-hidden="true"
+    >
+      <span className="streamer-effect-preview__cover">
+        <span className="streamer-effect-preview__status">LIVE</span>
+        {EffectIcon ? (
+          <EffectIcon className="streamer-effect-preview__mark" />
+        ) : (
+          <Sparkles className="streamer-effect-preview__mark" />
+        )}
+      </span>
+      <span className="streamer-effect-preview__identity">
+        <span className="streamer-effect-preview__avatar" />
+        <span className="streamer-effect-preview__lines">
+          <i />
+          <i />
+        </span>
+      </span>
+    </span>
+  );
+}
 
 /**
  * Настройка профиля: эффекты карточки стримера и баннер профиля работают
@@ -47,7 +80,7 @@ function LockedNote({ text }: { text: string }) {
       role="status"
       className="flex items-center gap-2 rounded-md border border-border bg-black/40 px-3 py-2 text-[11px] text-muted-foreground"
     >
-      <Lock aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FFDD00]" />
+      <Lock aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-status-warn" />
       {text}
     </div>
   );
@@ -85,13 +118,13 @@ function EffectsBlock() {
         </span>
         <div>
           <h3 className="font-display text-sm font-bold uppercase tracking-wide">
-            Эффекты карточки
+            Стиль карточки стримера
           </h3>
           <p className="text-[11px] text-muted-foreground">
-            В ленте стримеров эффект добавляет анимацию карточки и парящие голубые частицы.
+            Выбери оформление: оно заметно меняет рамку, обложку и акцент карточки.
           </p>
         </div>
-        <span className="ml-auto inline-flex items-center gap-1 rounded border border-[#FFDD00]/50 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]">
+        <span className="ml-auto inline-flex items-center gap-1 rounded border border-status-warn/50 bg-surface-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-status-warn">
           {canSetEffect ? "Доступно" : "Стримерам"}
         </span>
       </div>
@@ -99,7 +132,7 @@ function EffectsBlock() {
       {!canSetEffect ? (
         <div className="mt-3 space-y-2">
           <LockedNote text="Эффекты выбирают стримеры платформы. Остальным — после запуска магазина профиля." />
-          <div className="grid grid-cols-3 gap-2 opacity-50 sm:grid-cols-6" aria-hidden="true">
+          <div className="grid grid-cols-2 gap-2 opacity-50 sm:grid-cols-3" aria-hidden="true">
             {STREAMER_EFFECTS.map((e) => (
               <div key={e.key} className="flex h-16 items-center justify-center rounded-md border border-border bg-black/40">
                 <e.icon className="h-5 w-5" style={{ color: e.color }} />
@@ -112,30 +145,24 @@ function EffectsBlock() {
           {!effectLoading && !current?.linked && (
             <LockedNote text="Сначала привяжи YouTube-канал к аккаунту в админ-панели — тогда эффект появится на его карточке." />
           )}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {/* Без эффекта */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
             <button
               type="button"
               onClick={() => choose(null)}
               disabled={setEffect.isPending || !current?.linked}
               aria-pressed={activeKey === null}
               className={cn(
-                "group flex flex-col items-center justify-center gap-1.5 rounded-md border p-3 text-center transition-colors",
+                "group flex flex-col gap-2 rounded-md border p-2 text-left transition-colors",
                 activeKey === null
-                  ? "border-[#FFDD00] bg-[#FFDD00]/10"
+                  ? "border-foreground/70 bg-accent"
                   : "border-border hover:border-border-strong",
               )}
             >
-              <X aria-hidden="true" className="h-5 w-5 text-muted-foreground" />
-              <span className="text-[11px] font-semibold uppercase tracking-wide">
-                Без эффекта
+              <EffectPreview effect={null} />
+              <span className="flex w-full items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide">
+                Арена
+                {activeKey === null && <Check aria-hidden="true" className="h-3 w-3" />}
               </span>
-              {activeKey === null && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[#FFDD00]">
-                  <Check aria-hidden="true" className="h-3 w-3" />
-                  Выбрано
-                </span>
-              )}
             </button>
 
             {STREAMER_EFFECTS.map((e) => {
@@ -149,42 +176,24 @@ function EffectsBlock() {
                   aria-pressed={selected}
                   title={e.description}
                   className={cn(
-                    "flex flex-col items-center gap-2 rounded-md border p-3 transition-colors",
+                    "group flex flex-col gap-2 rounded-md border p-2 text-left transition-colors",
                     selected
-                      ? "border-[#FFDD00] bg-[#FFDD00]/10"
+                      ? "border-foreground/70 bg-accent"
                       : "border-border hover:border-border-strong",
                   )}
                 >
-                  {/* Мини-превью карточки с живым эффектом */}
-                  <span
-                    className={cn(
-                      "fx-card relative flex h-12 w-full items-center justify-center overflow-hidden rounded-md border border-border bg-black/60",
-                      `fx-card--${e.key}`,
-                    )}
-                  >
-                    <StreamerParticles />
-                    <e.icon
-                      aria-hidden="true"
-                      className="relative z-30 h-5 w-5"
-                      style={{ color: e.color }}
-                    />
-                  </span>
-                  <span className="text-[11px] font-semibold uppercase tracking-wide">
+                  <EffectPreview effect={e} />
+                  <span className="flex w-full items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide">
                     {e.label}
+                    {selected && <Check aria-hidden="true" className="h-3 w-3" />}
                   </span>
-                  {selected && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[#FFDD00]">
-                      <Check aria-hidden="true" className="h-3 w-3" />
-                      Выбрано
-                    </span>
-                  )}
                 </button>
               );
             })}
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Эффект виден всем: в разделе «Стримеры» карточка светится выбранным
-            стилем, а в эфире свечение усиливается.
+            Варианты отличаются цветом рамки и маркера карточки. Стиль
+            применяется в разделе «Стримеры».
           </p>
         </div>
       )}
@@ -230,8 +239,8 @@ function StreamerLinksBlock() {
   return (
     <article className="rounded-md border border-border bg-card p-4">
       <div className="flex items-center gap-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#FF0033]/30 bg-[#111214]">
-          <Link2 aria-hidden="true" className="h-4 w-4 text-[#FF0033]" />
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-youtube/30 bg-surface-1">
+          <Link2 aria-hidden="true" className="h-4 w-4 text-youtube" />
         </span>
         <div>
           <h3 className="font-display text-sm font-bold uppercase tracking-wide">
@@ -258,7 +267,7 @@ function StreamerLinksBlock() {
         >
           <label className="block space-y-1.5">
             <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              <Youtube aria-hidden="true" className="h-3.5 w-3.5 text-[#FF0033]" />
+              <Youtube aria-hidden="true" className="h-3.5 w-3.5 text-youtube" />
               Ссылка на YouTube-канал
             </span>
             <Input
@@ -390,7 +399,7 @@ function BannerBlock() {
             Фон сверху твоей карточки — на «Моей карточке» и в чужих просмотрах профиля.
           </p>
         </div>
-        <span className="ml-auto inline-flex items-center gap-1 rounded border border-[#FFDD00]/50 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]">
+        <span className="ml-auto inline-flex items-center gap-1 rounded border border-status-warn/50 bg-surface-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-status-warn">
           {canUse ? "Доступно" : "Скоро"}
         </span>
       </div>
@@ -436,8 +445,8 @@ function BannerBlock() {
                   onClick={() => applyPreset(b.src, `preset-${i}`)}
                   aria-pressed={current === b.src}
                   className={cn(
-                    "group relative overflow-hidden rounded-md border text-left transition-colors hover:border-[#FFDD00]",
-                    current === b.src ? "border-[#FFDD00]" : "border-border",
+                    "group relative overflow-hidden rounded-md border text-left transition-colors hover:border-brand",
+                    current === b.src ? "border-brand" : "border-border",
                   )}
                   title={`Поставить: ${b.label}`}
                 >
@@ -452,7 +461,7 @@ function BannerBlock() {
                     {applying === `preset-${i}` ? (
                       <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     ) : current === b.src ? (
-                      <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#FFDD00]" />
+                      <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-brand" />
                     ) : null}
                   </span>
                 </button>
@@ -521,14 +530,26 @@ const LOCKED_GROUPS = [
   {
     icon: LayoutPanelTop,
     title: "Шапки",
-    description: "Оформление шапки профиля: эмблема FFCL, узоры и градиенты.",
-    swatches: ["#0A0A0A", "#14181D", "#1C1206", "#0F1C12", "#1A0F14"],
+    description: "Оформление шапки профиля: эмблема FFCL, узоры и плоские цветовые акценты.",
+    swatches: [
+      "var(--bg-canvas)",
+      "var(--bg-surface-1)",
+      "var(--bg-surface-2)",
+      "var(--bg-surface-3)",
+      "var(--accent-primary)",
+    ],
   },
   {
     icon: ScanFace,
     title: "Рамка аватара",
-    description: "Обводка вокруг аватарки: бронза, серебро, золото, огонь.",
-    swatches: ["#FF8A1E", "#F4F6F9", "#FFD400", "#FF2735", "#00E5CF"],
+    description: "Обводка вокруг аватарки: оранжевый, стальной, золотой и красный акценты.",
+    swatches: [
+      "var(--accent-primary)",
+      "var(--text-secondary)",
+      "var(--status-warn)",
+      "var(--status-danger)",
+      "var(--border-strong)",
+    ],
   },
 ];
 
@@ -552,7 +573,7 @@ export function ProfileSettingsSection() {
               key={group.title}
               className="relative rounded-md border border-border bg-card p-4"
             >
-              <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded border border-[#FFDD00]/50 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]">
+              <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded border border-status-warn/50 bg-surface-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-status-warn">
                 <Lock aria-hidden="true" className="h-3 w-3" />
                 Скоро
               </span>

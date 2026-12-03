@@ -88,7 +88,7 @@ function StreamerChip({
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
       aria-label={`Стрим зарубы — ${streamer?.nickname ?? "смотреть"}`}
-      className="flex shrink-0 items-center gap-1.5 rounded border border-border bg-black/40 py-0.5 pl-1 pr-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground transition-colors hover:border-[#FFDD00]/50 hover:text-foreground"
+      className="flex shrink-0 items-center gap-1.5 rounded border border-border bg-surface-1 py-0.5 pl-1 pr-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground transition-colors hover:border-brand/50 hover:text-foreground"
     >
       {streamer && (
         <PlayerAvatar
@@ -103,7 +103,7 @@ function StreamerChip({
       <span className="max-w-[110px] truncate sm:max-w-[160px]">
         {streamer?.nickname ?? "Стрим"}
       </span>
-      <Video aria-hidden="true" className="h-3 w-3 shrink-0 text-[#FFDD00]" />
+      <Video aria-hidden="true" className="h-3 w-3 shrink-0 text-brand" />
     </a>
   );
 }
@@ -114,15 +114,14 @@ function ZarubaLiveCard({ zaruba: z }: { zaruba: ZarubaState }) {
   return (
     <section
       aria-label="Заруба в эфире"
-      className="relative overflow-hidden rounded-md border border-[#FFDD00]/40 bg-card"
+      className="relative overflow-hidden rounded-md border border-status-live/40 bg-card"
     >
       <header className="flex items-center gap-2 border-b border-border px-4 py-2">
         <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FFDD00] opacity-60" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#FFDD00]" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-status-live" />
         </span>
         <h2 className="section-title flex items-center gap-1.5">
-          <Radio aria-hidden="true" className="h-3.5 w-3.5 text-[#FFDD00]" />
+          <Radio aria-hidden="true" className="h-3.5 w-3.5 text-status-live" />
           Заруба в эфире
         </h2>
         <span className="ml-auto flex items-center gap-2">
@@ -167,7 +166,7 @@ function ZarubaLiveCard({ zaruba: z }: { zaruba: ZarubaState }) {
             Комната не открыта
           </div>
         )}
-        <div className="shrink-0 rounded border border-[#FFDD00]/50 bg-[#FFDD00]/10 px-2 py-0.5 font-display text-[13px] font-bold tabular-nums text-[#FFDD00]">
+        <div className="shrink-0 rounded border border-brand/50 bg-brand/10 px-2 py-0.5 font-display text-[13px] font-bold tabular-nums text-brand">
           {z.room.scoreA} : {z.room.scoreB}
           <span className="ml-1.5 text-[9px] font-semibold uppercase tracking-wider opacity-70">
             до {ROOM_WIN_SCORE}
@@ -335,7 +334,7 @@ function RoomRow({ room }: { room: ZarubaRoomRow }) {
 /** Жёлтая пометка ТП с причиной в скобках рядом с именем. */
 function TpMark({ reason }: { reason: string | null }) {
   return (
-    <span className="ml-1.5 text-[11px] font-semibold text-[#FFDD00]">
+    <span className="ml-1.5 text-[11px] font-semibold text-status-warn">
       (ТП{reason ? `: ${reason}` : ""})
     </span>
   );

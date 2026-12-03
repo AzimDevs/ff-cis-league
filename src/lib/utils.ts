@@ -12,3 +12,16 @@ export function streamerContactHref(
 ): string {
   return type === "whatsapp" ? `https://wa.me/${value}` : `https://t.me/${value}`
 }
+
+export function youtubeLiveHref(youtubeUrl: string): string {
+  try {
+    const url = new URL(youtubeUrl)
+    if (!/(^|\.)youtube\.com$/i.test(url.hostname)) return youtubeUrl
+    url.search = ""
+    url.hash = ""
+    url.pathname = `${url.pathname.replace(/\/(?:live|streams|videos|shorts|featured|about)\/?$/i, "").replace(/\/+$/, "")}/live`
+    return url.toString()
+  } catch {
+    return youtubeUrl
+  }
+}

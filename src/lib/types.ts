@@ -235,6 +235,20 @@ export const WIDGET_ANIM_STYLES = [
   'rgb',
 ] as const
 export type WidgetAnimStyle = (typeof WIDGET_ANIM_STYLES)[number]
+export const WIDGET_CARD_SKINS = [
+  'arena',
+  'neon',
+  'fire',
+  'violet',
+  'blood',
+  'matrix',
+  'ice',
+  'gold',
+  'glass',
+  'champion',
+] as const
+export type WidgetCardSkin = (typeof WIDGET_CARD_SKINS)[number]
+
 
 /** Видимость отдельных полей карточки игрока (undefined = показывать всё). */
 export interface WidgetPlayerFields {
@@ -273,6 +287,7 @@ export interface WidgetLayoutItem {
   bgOpacity?: number
   /** Свой акцентный цвет карточки ('' = наследовать глобальный). */
   accent?: string
+  skin?: WidgetCardSkin
   /** Thickness of the card border in CSS pixels. */
   borderWidth?: number
   /** Corner radius in CSS pixels. */

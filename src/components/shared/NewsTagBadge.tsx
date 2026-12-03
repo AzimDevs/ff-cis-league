@@ -12,7 +12,7 @@ export const NEWS_TAG_META: Record<
   STREAK: {
     label: "Без поражений",
     icon: Flame,
-    className: "border-[#FFDD00]/40 bg-[#FFDD00]/10 text-[#FFDD00]",
+    className: "border-win/40 bg-win/10 text-win",
   },
   UPSET: {
     label: "Сенсация",
@@ -32,7 +32,7 @@ export const NEWS_TAG_META: Record<
   LEAK: {
     label: "Сливы",
     icon: Eye,
-    className: "border-[#FF8A3D]/40 bg-[#FF8A3D]/10 text-[#FF8A3D]",
+    className: "border-status-warn/40 bg-status-warn/10 text-status-warn",
   },
 };
 

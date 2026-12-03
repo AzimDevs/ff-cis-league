@@ -40,10 +40,6 @@ function EloTooltip({ active, payload }: TooltipProps<number, string>) {
   );
 }
 
-/**
- * Monochrome ELO progression chart: white line, hairline grid,
- * subtle fill. Rebuilt after every recorded match.
- */
 export function EloChart({
   data,
   height = 190,
@@ -65,7 +61,7 @@ export function EloChart({
         className="flex items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground"
         style={{ height }}
       >
-        Недостаточно заруб для графика — сыграй зарубы, и кривая ЭЛО появится здесь
+        Недостаточно матчей для графика — сыграй ещё, и кривая ЭЛО появится здесь
       </div>
     );
   }
@@ -79,39 +75,34 @@ export function EloChart({
     <div style={{ height }} role="img" aria-label="График изменения ЭЛО">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id="ffcl-elo-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.14} />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} stroke="#1D1F24" />
+          <CartesianGrid vertical={false} stroke="var(--border-subtle)" />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 10, fill: "#9BA0A8" }}
+            tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
             tickLine={false}
-            axisLine={{ stroke: "#1D1F24" }}
+            axisLine={{ stroke: "var(--border-subtle)" }}
             minTickGap={32}
           />
           <YAxis
             domain={[min - pad, max + pad]}
-            tick={{ fontSize: 10, fill: "#9BA0A8" }}
+            tick={{ fontSize: 12, fill: "var(--text-secondary)" }}
             tickLine={false}
             axisLine={false}
             width={44}
           />
           <Tooltip
-            cursor={{ stroke: "#2E323A", strokeWidth: 1 }}
+            cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }}
             content={<EloTooltip />}
           />
           <Area
             type="monotone"
             dataKey="elo"
-            stroke="#FFFFFF"
+            stroke="var(--accent-primary)"
             strokeWidth={2}
-            fill="url(#ffcl-elo-fill)"
+            fill="var(--accent-primary)"
+            fillOpacity={0.06}
             dot={false}
-            activeDot={{ r: 3.5, fill: "#FFFFFF", stroke: "none" }}
+            activeDot={{ r: 3.5, fill: "var(--accent-primary)", stroke: "none" }}
             isAnimationActive={false}
           />
         </AreaChart>

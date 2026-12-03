@@ -46,7 +46,7 @@ export function PlayerAvatar({
         src={src}
         alt={`Аватар игрока ${nickname}`}
         loading="lazy"
-        className={cn(box, "border border-white/10 bg-[#2A2E34] object-cover")}
+        className={cn(box, "border border-border bg-surface-3 object-cover")}
       />
     );
   }
@@ -55,7 +55,7 @@ export function PlayerAvatar({
     <span
       role="img"
       aria-label={`У игрока ${nickname} нет аватарки`}
-      className={cn(box, "block border border-white/10 bg-[#2A2E34]")}
+      className={cn(box, "block border border-border bg-surface-3")}
     >
       <DefaultSilhouette />
     </span>
@@ -71,11 +71,11 @@ function DefaultSilhouette() {
       aria-hidden="true"
       focusable="false"
     >
-      <circle cx="50" cy="50" r="50" fill="#2A2E34" />
-      <circle cx="50" cy="37" r="16" fill="#5E656F" />
+      <circle cx="50" cy="50" r="50" fill="var(--bg-surface-3)" />
+      <circle cx="50" cy="37" r="16" fill="var(--text-muted)" />
       <path
         d="M23 100v-11c0-15 12.1-27 27-27s27 12 27 27v11H23z"
-        fill="#5E656F"
+        fill="var(--text-muted)"
       />
     </svg>
   );

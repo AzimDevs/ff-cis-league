@@ -14,7 +14,7 @@ type ShopItem = {
   icon: typeof Sparkles;
   title: string;
   description: string;
-  gradient: string;
+  tone: "brand" | "live" | "warn" | "danger";
 };
 
 const ITEMS: ShopItem[] = [
@@ -22,39 +22,46 @@ const ITEMS: ShopItem[] = [
     icon: Sparkles,
     title: "Эффекты карточки",
     description: "Свечение, пульсация и анимированные акценты на твоей карточке игрока.",
-    gradient: "from-[#FFDD00]/30 via-[#FF8A1E]/20 to-transparent",
+    tone: "brand",
   },
   {
     icon: ImageIcon,
     title: "Баннеры профиля",
     description: "Уникальные баннеры во всю ширину карточки — от строгих до эпичных.",
-    gradient: "from-[#00E5CF]/30 via-[#22DD55]/15 to-transparent",
+    tone: "live",
   },
   {
     icon: Crown,
     title: "Шапки профиля",
     description: "Фирменные шапки с эмблемой лиги и индивидуальным оформлением.",
-    gradient: "from-[#FF2E3E]/30 via-[#FF8A1E]/20 to-transparent",
+    tone: "warn",
   },
   {
     icon: ScanFace,
     title: "Рамки аватара",
     description: "Рамки вокруг аватарки: металл, огонь, лёд и другие стили лиги.",
-    gradient: "from-[#FFDD00]/25 via-[#FF2E3E]/15 to-transparent",
+    tone: "danger",
   },
   {
     icon: Wand2,
     title: "Анимация ника",
     description: "Переливающийся и мерцающий ник — заметно в топе и в истории заруб.",
-    gradient: "from-[#00E5CF]/25 via-[#FFDD00]/15 to-transparent",
+    tone: "brand",
   },
   {
     icon: Palette,
     title: "Цветовые темы",
     description: "Личная палитра карточки: акценты, цифры и графики ЭЛО в твоём стиле.",
-    gradient: "from-[#22DD55]/25 via-[#00E5CF]/15 to-transparent",
+    tone: "live",
   },
 ];
+
+const ITEM_TONES: Record<ShopItem["tone"], string> = {
+  brand: "bg-brand/10 text-brand",
+  live: "bg-status-live/10 text-status-live",
+  warn: "bg-status-warn/10 text-status-warn",
+  danger: "bg-status-danger/10 text-status-danger",
+};
 
 export function ShopSection() {
   return (
@@ -66,10 +73,10 @@ export function ShopSection() {
 
       <div
         role="status"
-        className="flex items-center gap-3 rounded-md border border-[#FFDD00]/40 bg-[#FFDD00]/5 px-4 py-3"
+        className="flex items-center gap-3 rounded-md border border-brand/40 bg-brand/5 px-4 py-3"
       >
-        <Sparkles aria-hidden="true" className="h-5 w-5 shrink-0 text-[#FFDD00]" />
-        <p className="text-sm font-semibold text-[#FFDD00]">
+        <Sparkles aria-hidden="true" className="h-5 w-5 shrink-0 text-brand" />
+        <p className="text-sm font-semibold text-brand">
           Скоро будет доступно — магазин откроется вместе с сезонным обновлением лиги
         </p>
       </div>
@@ -82,18 +89,18 @@ export function ShopSection() {
               key={item.title}
               className="relative overflow-hidden rounded-md border border-border bg-card"
             >
-              <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded border border-[#FFDD00]/50 bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFDD00]">
+              <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded border border-status-warn/50 bg-surface-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-status-warn">
                 <Lock aria-hidden="true" className="h-3 w-3" />
                 Скоро
               </span>
               <div
                 aria-hidden="true"
                 className={cn(
-                  "relative flex h-24 items-center justify-center bg-gradient-to-br",
-                  item.gradient
+                  "relative flex h-24 items-center justify-center bg-surface-1",
+                  ITEM_TONES[item.tone],
                 )}
               >
-                <Icon className="h-8 w-8 text-white/80" />
+                <Icon className="h-8 w-8" />
               </div>
               <div className="p-4">
                 <h3 className="font-display text-sm font-bold uppercase tracking-wide">

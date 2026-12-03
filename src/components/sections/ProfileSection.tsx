@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PlayerCard } from "@/components/shared/PlayerCard";
 import { PlayerProfileView } from "@/components/shared/PlayerProfileView";
+import { SectionHeader } from "@/components/shared/SectionHeader";
 import { useMe } from "@/hooks/use-data";
 import { useUiStore } from "@/store/ui-store";
 
@@ -23,8 +24,8 @@ export function ProfileSection() {
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
-        <h1 className="section-title text-[14px] text-foreground">Моя карточка</h1>
+      <div className="space-y-5">
+        <SectionHeader title="Моя карточка" badge="Профиль" />
         <div className="h-72 max-w-2xl animate-pulse rounded-md border border-border bg-card" />
       </div>
     );
@@ -32,8 +33,8 @@ export function ProfileSection() {
 
   if (!user) {
     return (
-      <div className="space-y-3">
-        <h1 className="section-title text-[14px] text-foreground">Моя карточка</h1>
+      <div className="space-y-5">
+        <SectionHeader title="Моя карточка" badge="Профиль" />
         <EmptyState
           icon={UserPlus}
           title="Карточка игрока недоступна"
@@ -55,8 +56,8 @@ export function ProfileSection() {
   }
 
   return (
-    <div className="space-y-3">
-      <h1 className="section-title text-[14px] text-foreground">Моя карточка</h1>
+    <div className="space-y-5">
+      <SectionHeader title="Моя карточка" badge="Профиль" />
       <div className="max-w-2xl">
         <PlayerCard user={user} editable />
       </div>

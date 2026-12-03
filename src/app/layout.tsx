@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Chakra_Petch, Inter, Tektur } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { BrandGlyphSprite } from "@/components/shared/BrandGlyph";
 import { Providers } from "@/components/providers";
@@ -12,20 +12,9 @@ const inter = Inter({
   display: "swap",
 });
 
-// Esports display font for Latin/digits (logo, ELO, nicknames, counters).
-const chakra = Chakra_Petch({
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600", "700"],
-  variable: "--font-chakra",
-  display: "swap",
-});
-
-// Cyrillic fallback in the same stack — Chakra Petch has no Cyrillic glyphs,
-// so Russian headings resolve to Tektur (same squarish techno style).
-const tektur = Tektur({
+const jetbrains = JetBrains_Mono({
   subsets: ["latin", "cyrillic"],
-  weight: ["500", "600", "700"],
-  variable: "--font-tektur",
+  variable: "--font-jetbrains",
   display: "swap",
 });
 
@@ -88,7 +77,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: "#0E1113",
   width: "device-width",
   initialScale: 1,
 };
@@ -101,7 +90,7 @@ export default function RootLayout({
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
       <body
-        className={`${inter.variable} ${chakra.variable} ${tektur.variable} font-sans antialiased bg-background text-foreground`}
+        className={`${inter.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
       >
         <BrandGlyphSprite />
         <Providers>{children}</Providers>

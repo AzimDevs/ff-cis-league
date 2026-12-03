@@ -25,57 +25,51 @@ export interface StreamerEffectDef {
   label: string; // Русское название эффекта
   description: string; // Короткое описание того, что видно на карточке
   icon: IconType; // react-icons/fa компонент
-  color: string; // Основной цвет свечения (hex)
+  color: string; // CSS accent used by the flat card treatment
 }
 
 export const STREAMER_EFFECTS: readonly StreamerEffectDef[] = [
   {
     key: "fire",
-    label: "Огонь",
-    description:
-      "Пламя по контуру, голубые частицы и живой огонёк в углу.",
+    label: "Пламя",
+    description: "Оранжевая рамка и акцент на карточке.",
     icon: FaFire,
-    color: "#FF5A1E",
+    color: "var(--accent-primary)",
   },
   {
     key: "gold",
     label: "Золото",
-    description:
-      "Золотая рамка, парящие голубые частицы и корона чемпиона.",
+    description: "Золотистая рамка и статусный акцент.",
     icon: FaCrown,
-    color: "#FFD400",
+    color: "var(--status-warn)",
   },
   {
     key: "neon",
-    label: "Неон",
-    description:
-      "Бирюзовая неоновая рамка, голубые частицы и магический значок.",
+    label: "Оранжевый акцент",
+    description: "Контрастная оранжевая рамка и маркер.",
     icon: FaMagic,
-    color: "#00E5CF",
+    color: "var(--accent-primary)",
   },
   {
     key: "ice",
     label: "Лёд",
-    description:
-      "Морозная голубая рамка, ледяные искры и спокойное дыхание яркости.",
+    description: "Холодный нейтральный акцент.",
     icon: FaSnowflake,
-    color: "#58C7F4",
+    color: "var(--text-secondary)",
   },
   {
     key: "storm",
     label: "Шторм",
-    description:
-      "Фиолетовые разряды по контуру и яркие голубые частицы.",
+    description: "Усиленная рамка и сдержанный маркер.",
     icon: FaBolt,
-    color: "#A66BFF",
+    color: "var(--border-strong)",
   },
   {
     key: "skull",
     label: "Череп",
-    description:
-      "Красное сердцебиение, парящие голубые частицы и череп с костями.",
+    description: "Красная рамка и предупреждающий маркер.",
     icon: FaSkullCrossbones,
-    color: "#FF2735",
+    color: "var(--status-danger)",
   },
 ] as const;
 

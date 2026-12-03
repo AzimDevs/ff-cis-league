@@ -32,11 +32,7 @@ export function StreamerAvatar({
   isLive = false,
   className,
 }: StreamerAvatarProps) {
-  const [imageState, setImageState] = useState({ source: avatarUrl, failed: false });
-  if (imageState.source !== avatarUrl) {
-    setImageState({ source: avatarUrl, failed: false });
-  }
-  const showImage = Boolean(avatarUrl) && !imageState.failed;
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   function hueOf(s: string): number {
     let h = 0;
@@ -53,13 +49,13 @@ export function StreamerAvatar({
       className={cn("relative inline-block shrink-0", SIZES[size], className)}
       aria-hidden="true"
     >
-      {showImage ? (
+      {avatarUrl && failedAvatarUrl !== avatarUrl ? (
         <img
-          src={avatarUrl as string}
+          src={avatarUrl.replace(/=s\d+(?=-|$)/, "=s192")}
           alt=""
           loading="lazy"
           draggable={false}
-          onError={() => setImageState({ source: avatarUrl, failed: true })}
+          onError={() => setFailedAvatarUrl(avatarUrl)}
           className={cn(
             "h-full w-full rounded-full bg-black object-cover",
             ring,
@@ -80,10 +76,10 @@ export function StreamerAvatar({
         </span>
       )}
 
-      {/* Status dot: red pulsing when live, neutral when checked-offline */}
+      {/* Status dot: green when live, neutral when checked-offline */}
       {isLive ? (
         <span
-          className="pulse-live absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background bg-loss"
+          className="pulse-live absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background bg-status-live"
           title="В эфире"
         />
       ) : (

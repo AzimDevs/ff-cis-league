@@ -37,7 +37,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/8 bg-[#0c0d10]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-border bg-surface-1">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded focus:bg-faceit focus:px-3 focus:py-2 focus:text-white"
@@ -190,7 +190,7 @@ export function Navbar() {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
-            className="overflow-hidden border-t border-white/8 bg-[#0c0d10]/95 lg:hidden"
+            className="overflow-hidden border-t border-border bg-surface-1 lg:hidden"
           >
             <div className="space-y-1 px-4 py-4">
               {NAV_ITEMS.map((item) => (
