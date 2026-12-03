@@ -1,6 +1,6 @@
 /**
  * FFCL brand mark — exact inline copy of the official logo SVG
- * (dark disc + white emblem, viewBox 1070x1122).
+ * (FACEIT-style orange disc + white emblem, viewBox 1070x1122).
  *
  * Rendered as a single hidden sprite (BrandGlyphSprite, mounted once in
  * the root layout); every BrandGlyph instance is a lightweight <use>
@@ -22,7 +22,7 @@ export function BrandGlyphSprite() {
     >
       <defs>
         <g id="ffcl-mark">
-          <path d={MARK_DARK} fill="#010100" fillRule="evenodd" />
+          <path d={MARK_DARK} fill="var(--brand, #FF5500)" fillRule="evenodd" />
           <path d={MARK_LIGHT} fill="#ffffff" fillRule="evenodd" />
         </g>
       </defs>

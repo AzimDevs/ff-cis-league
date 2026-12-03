@@ -1,17 +1,12 @@
 "use client";
 
-import Image from "next/image";
+import { BrandGlyph } from "@/components/shared/BrandGlyph";
 import { cn } from "@/lib/utils";
 
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <Image
-      src="/ffcl-logo.png"
-      alt="Логотип FF CIS LEAGUE"
-      width={72}
-      height={72}
-      priority
-      className={cn("h-9 w-9 shrink-0 rounded-[6px] object-cover", className)}
+    <BrandGlyph
+      className={cn("h-9 w-9 shrink-0", className)}
     />
   );
 }
