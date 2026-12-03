@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Manrope } from "next/font/google";
+import { JetBrains_Mono, Oswald } from "next/font/google";
 import "./globals.css";
 import { BrandGlyphSprite } from "@/components/shared/BrandGlyph";
 import { Providers } from "@/components/providers";
 import { getSiteUrl } from "@/lib/site-url";
 
-const manrope = Manrope({
+const oswald = Oswald({
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin", "cyrillic"],
-  variable: "--font-manrope",
+  variable: "--font-oswald",
   display: "swap",
 });
 
@@ -89,7 +90,7 @@ export default function RootLayout({
   return (
     <html lang="ru" className="dark" suppressHydrationWarning>
       <body
-        className={`${manrope.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
+        className={`${oswald.variable} ${jetbrains.variable} font-sans antialiased bg-background text-foreground`}
       >
         <BrandGlyphSprite />
         <Providers>{children}</Providers>

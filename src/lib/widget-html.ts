@@ -19,7 +19,7 @@ const WIDGET_CSS = `
     --status-danger: #EF4444;
     --anim-dur: 220ms;
     --pop-dur: 180ms;
-    --font-display: Inter, 'Segoe UI', sans-serif;
+    --font-display: Oswald, 'Arial Narrow', sans-serif;
     --widget-radius: 8px;
     --player-widget-radius: var(--widget-radius);
     --guild-widget-radius: var(--widget-radius);
@@ -32,7 +32,7 @@ const WIDGET_CSS = `
   html { font-size: 16px; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
   body {
-    font-family: Inter, 'Segoe UI', sans-serif;
+    font-family: Oswald, 'Arial Narrow', sans-serif;
     color: var(--bright);
     user-select: none; -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
@@ -63,7 +63,7 @@ const WIDGET_CSS = `
     border-radius: var(--widget-radius, 8px);
     overflow: hidden;
     background: transparent;
-    box-shadow: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,.35);
   }
   #wg-playerA, #wg-playerB { --widget-radius: var(--player-widget-radius, 8px); }
   #wg-guildA, #wg-guildB { --widget-radius: var(--guild-widget-radius, 8px); }
@@ -165,29 +165,38 @@ const WIDGET_CSS = `
 
   /* ----- guild card ----- */
   .gcard {
-    display: grid; grid-template-rows: auto auto auto; align-content: center;
-    gap: .48em; padding: .65em .8em; position: relative; overflow: hidden;
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; align-content: center;
+    gap: .25em; padding: .42em .65em; position: relative; overflow: hidden;
     min-width: 0; height: 100%; border-radius: var(--widget-radius, 8px);
     background: var(--cardbg);
   }
+  .gside {
+    color: var(--muted); font-size: .58em; font-weight: 700; line-height: 1;
+    letter-spacing: .16em; text-transform: uppercase;
+  }
   .gname {
     font-family: var(--font-display);
-    min-width: 0; font-size: 1.3em; font-weight: 700; letter-spacing: -.02em;
+    min-width: 0; align-self: center; font-size: 1.8em; font-weight: 700;
+    letter-spacing: .025em; text-transform: uppercase;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .gstats {
-    display: flex; align-items: baseline; gap: 1em; min-width: 0;
-    padding-top: .36em; border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: end; gap: .4em; min-width: 0;
+    padding-top: .3em; border-top: 1px solid rgba(255,255,255,.16);
   }
-  .gstats.dim { padding-top: 0; border-top: 0; }
-  .gmetric { display: inline-flex; align-items: baseline; gap: .28em; min-width: 0; white-space: nowrap; }
+  .gmetric { display: flex; flex-direction: column; gap: .08em; min-width: 0; }
   .gmetric-label {
-    color: var(--muted); font-size: .58em; line-height: 1; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); font-size: .52em; line-height: 1; letter-spacing: .1em; text-transform: uppercase;
   }
   .gmetric-value {
-    overflow: hidden; color: var(--bright); font-size: .78em; font-weight: 700;
+    overflow: hidden; color: var(--bright); font-size: .92em; font-weight: 700;
     line-height: 1.1; text-overflow: ellipsis; white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+  .gmetric-idle {
+    grid-column: 1 / -1; color: var(--side-accent, var(--accent));
+    font-size: .72em; font-weight: 700; letter-spacing: .12em;
   }
 
   /* Final zaruba: winner uses the side accent; loser gets a red strike. */
@@ -201,7 +210,7 @@ const WIDGET_CSS = `
   }
   .score-vs {
     margin-bottom: .12em; color: var(--vs-color, var(--accent)); font-family: var(--font-display);
-    font-size: 1.2em; line-height: 1; letter-spacing: .16em;
+    font-size: 1.05em; font-weight: 700; line-height: 1; letter-spacing: .2em;
   }
   .srow { display: flex; align-items: center; justify-content: center; gap: .24em; }
   .srow .num {
@@ -225,18 +234,16 @@ const WIDGET_CSS = `
   .roundscard {
     position: relative; overflow: hidden; padding: .5em .65em;
     display: flex; flex-direction: column; justify-content: center;
-    height: 100%; text-align: center; border: 1px solid var(--line);
-    border-radius: var(--widget-radius, 8px); background: var(--cardbg);
+    height: 100%; text-align: center; border: 0;
+    border-radius: 0; background: transparent;
   }
-  .rounds-vs { color: var(--vs-color, var(--accent)); font-family: var(--font-display); font-size: 1.2em; line-height: 1; }
-  .rounds-footer {
-    display: inline-flex; align-self: center; justify-content: center; align-items: center;
-    max-width: 100%; min-width: 0; padding: .16em .5em;
-    border: 1px solid var(--line); border-radius: 4px; background: var(--bg-surface-3);
-    color: #F3F5F7; font-family: Inter, 'Segoe UI', sans-serif;
-    font-size: .72em; font-weight: 700; line-height: 1.15; letter-spacing: .045em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  .rounds-vs {
+    color: var(--vs-color, var(--accent)); font-family: var(--font-display);
+    font-size: 1.5em; font-weight: 700; line-height: .9; letter-spacing: .05em;
   }
+  .roundscard .srow { margin-top: .16em; }
+  .roundscard .srow .num { flex: 0 1 auto; font-size: .82em; }
+  .roundscard .srow .sep { font-size: .72em; }
   .rounds-room {
     margin-top: .24em;
     color: var(--muted); font-size: .42em;
@@ -281,7 +288,8 @@ const WIDGET_CSS = `
   .prank { display: flex; align-items: center; gap: .32em; flex: 0 0 auto; }
   .nick {
     font-family: var(--font-display);
-    flex: 1 1 0; width: 0; min-width: 0; font-size: 1.35em; font-weight: 700; letter-spacing: -.02em;
+    flex: 1 1 0; width: 0; min-width: 0; font-size: 1.7em; font-weight: 700;
+    letter-spacing: .025em; text-transform: uppercase;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .psub {
@@ -332,13 +340,13 @@ const WIDGET_CSS = `
     gap: .3em; min-width: 0; min-height: 0; padding: 0;
     background: transparent; border: 0; border-radius: 0;
   }
-  .pstat .pv { font-size: .88em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .pstat .pv { font-family: var(--font-display); font-size: 1em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   .pstat .pl {
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-size: .55em; letter-spacing: .07em; color: var(--muted); text-transform: uppercase;
   }
   .pstat.hot .pv { color: var(--status-danger); }
-  .pstat.streak .pv, .pstat.wr .pv { color: var(--accent); }
+  .pstat.streak .pv, .pstat.wr .pv { color: var(--side-accent, var(--accent)); }
   .pstat.wins .pv { color: var(--status-live); }
   .pstat.losses .pv { color: var(--status-danger); }
   .pstat.elo-stat .pv, .pstat.level-stat .pv { color: var(--side-accent, var(--accent)); }
@@ -361,7 +369,7 @@ const WIDGET_CSS = `
     display: block; font-family: var(--font-display); font-size: .88em; font-weight: 400;
     line-height: 1.05; font-variant-numeric: tabular-nums;
   }
-  .elo .el { display: block; font-size: .47em; letter-spacing: .16em; color: var(--accent); margin-top: .08em; }
+  .elo .el { display: block; font-size: .47em; letter-spacing: .16em; color: var(--side-accent, var(--accent)); margin-top: .08em; }
   .sparkwrap { width: 3em; min-width: 3em; height: 1em; opacity: .9; }
   .sparkwrap svg { width: 100%; height: 100%; display: block; }
   .first-game-banner {
@@ -372,7 +380,7 @@ const WIDGET_CSS = `
     text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.85); pointer-events: none;
   }
   .first-game-banner small {
-    color: rgba(255,255,255,.9); font: 700 .68em 'Roboto Condensed', sans-serif;
+    color: rgba(255,255,255,.9); font: 700 .68em var(--font-display);
     letter-spacing: .1em; line-height: 1.15;
   }
   .pcard.first-game {
@@ -554,7 +562,7 @@ const WIDGET_CSS = `
     position: fixed; top: 12px; right: 12px; z-index: 60; width: 250px;
     background: rgba(20,24,29,.97); border: 1px solid var(--line);
     padding: 12px 14px;
-    font: 13px/1.4 Inter, 'Segoe UI', sans-serif; color: var(--bright);
+    font: 13px/1.4 Oswald, 'Arial Narrow', sans-serif; color: var(--bright);
   }
   #panel[hidden] { display: none; }
   body:not(.edit) #panel { display: none !important; }
@@ -589,21 +597,22 @@ export function widgetHtml(bootJson: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FFCL Виджет зарубы</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>${WIDGET_CSS}</style>
 </head>
 <body>
 <div id="stage">
   <div class="wg" id="wg-guildA" data-w="guildA"><div class="wg-in">
     <div class="gcard" id="guildA-card">
+      <div class="gside">ГИЛЬДИЯ A</div>
       <div class="gname" id="guildA-name">—</div>
       <div class="gstats" id="guildA-l1">—</div>
-      <div class="gstats dim" id="guildA-l2">—</div>
     </div>
   </div><div class="rsz" title="Размер карточки"></div></div>
 
   <div class="wg" id="wg-score" data-w="score"><div class="wg-in">
     <div class="scorecard">
+      <div class="score-vs">VS</div>
       <div class="srow">
         <span class="num" id="score-a">0</span>
         <span class="sep">:</span>
@@ -615,9 +624,9 @@ export function widgetHtml(bootJson: string): string {
 
   <div class="wg" id="wg-guildB" data-w="guildB"><div class="wg-in">
     <div class="gcard" id="guildB-card">
+      <div class="gside">ГИЛЬДИЯ B</div>
       <div class="gname" id="guildB-name">—</div>
       <div class="gstats" id="guildB-l1">—</div>
-      <div class="gstats dim" id="guildB-l2">—</div>
     </div>
   </div><div class="rsz" title="Размер карточки"></div></div>
 
@@ -625,12 +634,13 @@ export function widgetHtml(bootJson: string): string {
 
   <div class="wg" id="wg-rounds" data-w="rounds"><div class="wg-in">
     <div class="roundscard">
+      <div class="rounds-vs">VS</div>
       <div class="srow">
         <span class="num" id="rounds-a">0</span>
         <span class="sep">:</span>
         <span class="num" id="rounds-b">0</span>
       </div>
-      <div class="slab">РАУНДЫ</div>
+      <div class="rounds-room">ТЕКУЩИЙ СЧЁТ</div>
     </div>
   </div><div class="rsz" title="Размер карточки"></div></div>
 
@@ -778,9 +788,10 @@ export function widgetHtml(bootJson: string): string {
           el.style.removeProperty("--accent-soft");
           el.style.removeProperty("--accent-mid");
         }
-        var sideAccent = acc || (k === "guildB" || k === "playerB" ? "#EF4444" : curAccent);
+        var sideAccent = acc || SIDE_PALETTE[k] || curAccent;
         el.style.setProperty("--side-accent", sideAccent);
         el.style.setProperty("--side-soft", hexA(sideAccent, 0.14));
+        el.style.borderColor = sideAccent;
       } else {
         /* victory overlays: zoom the fullscreen composition (sharp text) */
         var za = effZoom("anim");
@@ -926,6 +937,12 @@ export function widgetHtml(bootJson: string): string {
   var curAccent = "#FF5500";
   var curBg = "#000000";   // global card background color ("transparent" for chroma)
   var curScale = 1.25;     // global zoom multiplier (DB scale or ?scale= override)
+  var SIDE_PALETTE = {
+    playerA: "#B65CFF",
+    playerB: "#13CDE4",
+    guildA: "#18D6A1",
+    guildB: "#F04E68"
+  };
   var scaleOverride = parseFloat(params.get("scale") || "");
   if (!scaleOverride || scaleOverride < .5 || scaleOverride > 2.5) scaleOverride = 0;
 
@@ -1132,12 +1149,10 @@ export function widgetHtml(bootJson: string): string {
         '</span><b class="gmetric-value">' + value + '</b></span>';
     }
     setHtml(byId(key + "-l1"),
-      metric("WR", g.winrate === null || g.winrate === undefined ? "—" : g.winrate + "%") +
       metric("ЭЛО", fmt(g.avgElo)) +
-      metric("СЕРИЯ", fmt(g.streak)));
-    setHtml(byId(key + "-l2"),
-      metric("ЗАРУБЫ", fmt(g.zarubaWins) + "/" + fmt(g.zarubaTotal)) +
-      metric("ИГРОКИ", fmt(g.membersCount)));
+      metric("WR", g.winrate === null || g.winrate === undefined ? "—" : g.winrate + "%") +
+      metric("СЕРИЯ", fmt(g.streak)) +
+      metric("ЗАРУБЫ", fmt(g.zarubaWins) + "/" + fmt(g.zarubaTotal)));
     card.classList.toggle("winner", fin && s.winnerGuildId === g.id);
     card.classList.toggle("loser", fin && s.winnerGuildId !== g.id);
   }
@@ -1398,10 +1413,8 @@ export function widgetHtml(bootJson: string): string {
     names = names || {};
     setTxt(byId("guildA-name"), names.guildA || "ИМЯ ГИЛЬДИИ 1");
     setTxt(byId("guildB-name"), names.guildB || "ИМЯ ГИЛЬДИИ 2");
-    setHtml(byId("guildA-l1"), 'ОЖИДАНИЕ <b>ЗАРУБЫ</b>');
-    setHtml(byId("guildB-l1"), 'ОЖИДАНИЕ <b>ЗАРУБЫ</b>');
-    setHtml(byId("guildA-l2"), 'виджет готов · старт — сам');
-    setHtml(byId("guildB-l2"), 'виджет готов · старт — сам');
+    setHtml(byId("guildA-l1"), '<span class="gmetric-idle">ОЖИДАНИЕ ЗАРУБЫ</span>');
+    setHtml(byId("guildB-l1"), '<span class="gmetric-idle">ОЖИДАНИЕ ЗАРУБЫ</span>');
     var ca = byId("guildA-card"), cb = byId("guildB-card");
     if (ca) ca.classList.remove("winner", "loser");
     if (cb) cb.classList.remove("winner", "loser");

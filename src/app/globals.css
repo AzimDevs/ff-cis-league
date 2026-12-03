@@ -6,8 +6,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope), system-ui, sans-serif;
-  --font-display: var(--font-manrope), system-ui, sans-serif;
+  --font-sans: var(--font-oswald), "Arial Narrow", sans-serif;
+  --font-display: var(--font-oswald), "Arial Narrow", sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
@@ -173,7 +173,7 @@
 
 /* Section titles keep the display font while improving size and contrast. */
 .section-title {
-  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-family: var(--font-oswald), "Arial Narrow", sans-serif;
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;
@@ -184,7 +184,7 @@
 
 /* Table column header: tiny dim label, accent stays on the stat numbers */
 .th-label {
-  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-family: var(--font-oswald), "Arial Narrow", sans-serif;
   font-size: 12px;
   line-height: 1.35;
   font-weight: 600;
@@ -1129,7 +1129,7 @@ body {
 .section-header__title {
   margin: 0;
   color: var(--text-primary);
-  font-family: var(--font-manrope), system-ui, sans-serif;
+  font-family: var(--font-oswald), "Arial Narrow", sans-serif;
   font-size: clamp(20px, 2vw, 24px);
   font-weight: 800;
   line-height: 1.2;

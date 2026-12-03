@@ -1420,7 +1420,6 @@ function TpHint({ reason }: { reason: string | null }) {
 
 const ACCENT_PRESETS = [WIDGET_DEFAULT_ACCENT, "#FFFFFF", "#00E5CF", "#EF4444"];
 const BG_PRESETS = ["#000000", "#0B0C0E", "#101216", "transparent"];
-const SCALE_PRESETS = [1, 1.25, 1.5, 1.75, 2, 2.5];
 
 const WIDGET_LIST = [
   { key: "playerA", label: "Игрок 1" },
@@ -1433,20 +1432,6 @@ const WIDGET_LIST = [
 ] as const;
 
 type WidgetCardKey = (typeof WIDGET_LIST)[number]["key"];
-
-const WIDGET_ITEM_STYLES = [
-  {
-    id: "arena",
-    label: "FFCL",
-    color: WIDGET_DEFAULT_ACCENT,
-    accent: "",
-    bgOpacity: WIDGET_DEFAULT_BG_OPACITY,
-    borderRadius: 8,
-    borderWidth: 1,
-    glowIntensity: 0,
-    anim: "none",
-  },
-] as const;
 
 /** Оценка натурального размера карточки (px, база 1920×1080 при зуме 1).
     Точный размер приходит из предпросмотра через postMessage. */
@@ -1599,7 +1584,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [advancedKey, setAdvancedKey] = useState<WidgetCardKey | null>(null);
   const [cfg, setCfg] = useState<WidgetLayoutConfig>(() => defaultWidgetCfg());
-  const [openWidget, setOpenWidget] = useState<WidgetCardKey | null>("playerA");
+  const [openWidget, setOpenWidget] = useState<WidgetCardKey | null>(null);
   const [idle, setIdle] = useState<WidgetIdleData>({
     guildA: "",
     guildB: "",
@@ -1879,10 +1864,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
             </span>
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            Добавь её в OBS один раз и забудь: ссылка не меняется от зарубы к зарубе.
-            Заруба идёт — виджет показывает её счёт и игроков; зарубы нет — висят
-            подписи ниже («Имя гильдии», «Игрок»). Настройки меняешь на сайте —
-            OBS подхватывает за секунду, ссылку трогать не нужно.
+            Добавь ссылку в OBS один раз. Настройки и активная заруба обновляются автоматически.
           </p>
           {!url ? (
             <p className="mt-2 text-[11px] text-muted-foreground">Загружаем ссылку…</p>
@@ -1905,9 +1887,11 @@ function WidgetPanel({ userId }: { userId: string | null }) {
         </div>
 
         {/* Idle-подписи: что висит, когда зарубы нет */}
-        <div className="space-y-1.5">
-          <Label>Подписи без активной зарубы (idle-режим)</Label>
-          <div className="grid gap-2 sm:grid-cols-2">
+        <details className="rounded-md border border-border bg-black/40 px-3 py-2">
+          <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-wide">
+            Подписи без активной зарубы
+          </summary>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {(
               [
                 ["guildA", "Гильдия 1"],
@@ -1933,17 +1917,13 @@ function WidgetPanel({ userId }: { userId: string | null }) {
               </div>
             ))}
           </div>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Как только ты откроешь зарубу, карточки сами переключатся на её счёт,
-            а после финала вернутся к этим подписям.
-          </p>
-        </div>
+        </details>
 
         {/* Предпросмотр = редактор раскладки */}
         <div className="space-y-1.5">
           <Label>
-            Предпросмотр — редактор раскладки (канвас 1920×1080,{" "}
-            {livePreview ? "активная заруба" : "idle-режим"})
+            Раскладка виджета · 1920×1080 · перетаскивайте карточки
+            {livePreview ? " · активная заруба" : ""}
           </Label>
           <div
             ref={wrapRef}
@@ -1968,23 +1948,11 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           </div>
         </div>
 
-        {/* Подсказка про чёткость в OBS */}
-        <p className="rounded-md border border-border bg-black/60 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-          Чёткость в OBS: задайте размер источника «браузер» ровно{" "}
-          <span className="font-semibold text-foreground">WxH</span> пикселей — кнопка «WxH» у
-          каждой карточки копирует размер (для всех карточек вместе — 1920×1080). Тогда отрисовка
-          идёт 1:1, без растяжения и мыла. Зум карточек сделан через CSS zoom — текст остаётся
-          чётким при любом увеличении.
-        </p>
-
         <div className="space-y-2 rounded-md border border-border bg-black/40 p-3">
           <div>
-            <Label>Готовая тема</Label>
-            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              Выбери тёмную или прозрачную тему. Раскладка и статистика останутся без изменений.
-            </p>
+            <Label>Тема виджета</Label>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {WIDGET_THEMES.map((theme) => {
               const selected = accent === theme.accent && bg === theme.bg;
               return (
@@ -2007,7 +1975,7 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                     aria-hidden="true"
                   >
                     <span className="text-[7px] font-bold tracking-wider" style={{ color: theme.accent }}>FFCL</span>
-                    <span className="text-[9px] font-bold tabular-nums text-white">4 : 2</span>
+                    <span className="text-[9px] font-bold tracking-wider text-white">VS</span>
                     <span className="h-0.5 w-full" style={{ backgroundColor: theme.accent }} />
                   </span>
                   <span className="min-w-0">
@@ -2022,13 +1990,11 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           </div>
         </div>
 
-        <p className="rounded-md border border-sky-400/20 bg-sky-400/5 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-          В Free Fire нет открытого игрового API для автоматической статистики. Здесь показаны
-          данные FFCL по сыгранным и записанным зарубам: победы, поражения, ЭЛО и отмеченные
-          хэдшоты. Это не официальный профиль Free Fire; новые матчи нужно фиксировать в пульте.
-        </p>
-
-        {/* Цвета */}
+        <details className="rounded-md border border-border bg-black/40 px-3 py-2">
+          <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-wide">
+            Цвет и анимация
+          </summary>
+          <div className="mt-3 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="widget-accent">Акцентный цвет</Label>
@@ -2116,62 +2082,6 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           </div>
         </div>
 
-        {/* Общий масштаб */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="widget-scale">Общий масштаб (множитель зума карточек)</Label>
-            <span className="text-[11px] font-semibold tabular-nums text-muted-foreground">
-              ×{scale.toFixed(2)}
-            </span>
-          </div>
-          <Slider
-            id="widget-scale"
-            aria-label="Общий масштаб виджета"
-            min={0.8}
-            max={2.5}
-            step={0.05}
-            value={[scale]}
-            onValueChange={([v]) => setScale(v)}
-            onValueCommit={([v]) =>
-              patch.mutate(
-                { scale: v },
-                { onError: (err) => toastError(err, "Не удалось сохранить масштаб") },
-              )
-            }
-            className="[&_[role=slider]]:h-4 [&_[role=slider]]:w-4"
-          />
-          <div className="flex flex-wrap gap-1">
-            {SCALE_PRESETS.map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-label={`Масштаб ${v}`}
-                onClick={() => {
-                  setScale(v);
-                  patch.mutate(
-                    { scale: v },
-                    { onError: (err) => toastError(err, "Не удалось сохранить масштаб") },
-                  );
-                }}
-                className={cn(
-                  "rounded border px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors",
-                  Math.abs(scale - v) < 0.001
-                    ? "border-white text-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground",
-                )}
-              >
-                ×{v}
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Общий масштаб умножается на зум каждой карточки. Размер, прозрачность, акцент и
-            анимации каждой карточки настраиваются ниже по отдельности; тянуть мышью и менять
-            размер уголком можно прямо в предпросмотре.
-          </p>
-        </div>
-
-        {/* Глобальные анимации + сброс раскладки */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-md border border-border bg-black/40 px-3 py-2">
           <label className="flex cursor-pointer items-center gap-2 text-[12px]">
             <input
@@ -2201,14 +2111,12 @@ function WidgetPanel({ userId }: { userId: string | null }) {
             Сбросить раскладку
           </Button>
         </div>
+          </div>
+        </details>
 
         {/* Карточки по отдельности */}
         <div className="space-y-1.5">
-          <Label>Индивидуальное оформление элементов</Label>
-          <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Открой карточку, чтобы задать только ей свой фон, цвет, форму, анимацию и набор
-            показателей. Для победного экрана доступны отдельные варианты анимации.
-          </p>
+          <Label>Карточки</Label>
           {WIDGET_LIST.map(({ key, label }) => {
             const it = cfg.keys[key];
             const isPlayer = key === "playerA" || key === "playerB";
@@ -2259,74 +2167,18 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                 </summary>
 
                 <div className="space-y-3 border-t border-border px-3 py-3">
-                  {key !== "anim" ? (
-                    <div className="space-y-2">
-                      <div>
-                        <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                          Визуальный стиль этой карточки
-                        </Label>
-                        <p className="mt-0.5 text-[10px] text-muted-foreground">
-                          У каждого варианта своя форма, фактура и поведение подсветки — только у выбранного элемента.
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                        {WIDGET_ITEM_STYLES.map((style) => (
-                          <button
-                            key={style.id}
-                            type="button"
-                            aria-pressed={it.skin === style.id}
-                            onClick={() =>
-                              setItem(
-                                key,
-                                {
-                                  skin: style.id,
-                                  accent: style.accent,
-                                  bgOpacity: style.bgOpacity,
-                                  borderRadius: style.borderRadius,
-                                  borderWidth: style.borderWidth,
-                                  glowIntensity: style.glowIntensity,
-                                },
-                                true,
-                              )
-                            }
-                            className={cn(
-                              "group flex flex-col gap-1.5 rounded-md border p-1.5 text-left transition-colors",
-                              it.skin === style.id
-                                ? "border-foreground/70 bg-accent"
-                                : "border-border hover:border-foreground/40",
-                            )}
-                          >
-                            <span
-                              className="flex h-9 w-full flex-col justify-center gap-0.5 rounded border px-2"
-                              style={{
-                                backgroundColor: "#14181D",
-                                borderColor: style.color,
-                              }}
-                              aria-hidden="true"
-                            >
-                              <span className="text-[7px] font-bold tracking-wider" style={{ color: style.color }}>FFCL · LIVE</span>
-                              <span className="text-[9px] font-bold tabular-nums text-white">4 : 2</span>
-                              <span className="h-0.5 w-1/3" style={{ backgroundColor: style.color }} />
-                            </span>
-                            <span className="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold">
-                              <span
-                                className="h-1.5 w-1.5 rounded-full"
-                                style={{ backgroundColor: style.color }}
-                              />
-                              {style.label}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
+                  {key === "anim" ? (
                     <p className="text-[11px] text-muted-foreground">
                       Экран победы занимает всю сцену, поэтому карточечная рамка к нему не применяется.
                     </p>
-                  )}
+                  ) : null}
 
                   {key !== "anim" ? (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <details className="rounded border border-border px-2.5 py-2">
+                      <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide">
+                        Точная позиция и размер
+                      </summary>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <NumField
                         label="X, %"
                         value={it.x}
@@ -2359,9 +2211,25 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                         step={10}
                         onCommit={(v) => setItem(key, { h: Math.round(v) })}
                       />
-                    </div>
+                      </div>
+                    </details>
                   ) : null}
 
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-[#FF5500]"
+                      checked={it.on}
+                      onChange={(e) => setItem(key, { on: e.target.checked }, true)}
+                    />
+                    Показывать карточку
+                  </label>
+
+                  <details className="rounded border border-border px-2.5 py-2">
+                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide">
+                      Дополнительные настройки
+                    </summary>
+                    <div className="mt-3 space-y-3">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
@@ -2468,15 +2336,6 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                       onCommit={(v) => setItem(key, { animSpeed: Math.round(v) })}
                     />
 
-                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px]">
-                      <input
-                        type="checkbox"
-                        className="h-3.5 w-3.5 accent-[#FF5500]"
-                        checked={it.on}
-                        onChange={(e) => setItem(key, { on: e.target.checked }, true)}
-                      />
-                      Показывать
-                    </label>
                   </div>
 
                   {isPlayer ? (
@@ -2535,6 +2394,8 @@ function WidgetPanel({ userId }: { userId: string | null }) {
                       Сброс
                     </Button>
                   </div>
+                    </div>
+                  </details>
                 </div>
               </details>
             );
@@ -2604,15 +2465,8 @@ function WidgetPanel({ userId }: { userId: string | null }) {
           </Dialog>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Виджет — набор отдельных карточек: гильдии, счёт, игроки, раунды и анимации победы.
-          Каждая карточка настраивается отдельно: позиция, размер в пикселях, зум, прозрачность
-          фона, свой акцент, тип и скорость анимации, видимые поля игрока; кнопка «Применить ко
-          всем» копирует оформление карточки на остальные. Раскладка хранится в твоём личном
-          профиле — она одна для всех заруб и не слетает при создании новой. Анимации можно
-          выключить целиком — на случай слабого ПК. Всё обновляется в реальном времени: ПОБЕДА!
-          за комнату и финальная ПОБЕДА! с золотой карточкой победителя (сама гаснет через
-          несколько секунд).
+        <p className="text-[11px] text-muted-foreground">
+          Изменения автоматически применяются к стабильной OBS-ссылке.
         </p>
       </div>
     </Widget>
